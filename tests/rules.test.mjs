@@ -24,7 +24,9 @@ function seeded(seed) {
   };
 }
 
-const newGame = (more = {}) => createGame({ ids: IDS, length: LENGTH, random: seeded(1), ...more });
+// speed だけを渡しても、その速さの続けて飛ばせる数になる
+const levelOf = (speed) => Object.keys(RULES.speeds).find((level) => RULES.speeds[level] === speed);
+const newGame = (more = {}) => createGame({ ids: IDS, length: LENGTH, random: seeded(1), level: levelOf(more.speed), ...more });
 
 // 条件に合う出来事が起きるまで進める
 function runUntil(game, type, limit = 60) {
@@ -188,7 +190,7 @@ test('わざと違う色をぶつけ続けても、つぼに着くのを 2 割�
     assert.equal(game.line.length, 30);
     return t;
   };
-  for (const speed of Object.values(RULES.speeds)) {
+  for (const speed of [RULES.speeds.normal, RULES.speeds.fast]) {
     const ratio = secondsToOver(speed, true) / secondsToOver(speed, false);
     assert.ok(ratio > 1.05 && ratio < 1.25, `速さ ${speed}: ${ratio.toFixed(2)} 倍`);
   }
@@ -236,6 +238,22 @@ test('続けて 3 匹まで飛ばせて、先頭から順に当たる', () => {
   assert.equal(game.line.length, 27);
 });
 
+test('「ゆっくり」は 1 匹ずつ。飛んでいる間に何度押しても、余分に飛ばず、弾かれない', () => {
+  assert.deepEqual(Object.keys(RULES.maxShots), Object.keys(RULES.speeds));
+  const game = newGame({ level: 'slow' });
+  assert.equal(game.speed, RULES.speeds.slow);
+  game.head = 400;
+  const [first, second] = game.line;
+  assert.ok(fire(game, first));
+  const seen = [];
+  while (!seen.length) {
+    for (const id of IDS) assert.equal(fire(game, id), false);
+    seen.push(...step(game, FRAME).map((e) => e.type));
+  }
+  assert.deepEqual(seen, ['hit']);
+  assert.ok(fire(game, second), '消えたら、すぐ次を飛ばせる');
+});
+
 test('まだ入り口から出てきていないキャラの分は、飛ばせない', () => {
   const game = newGame();
   assert.ok(fire(game, right(game)));
@@ -271,6 +289,58 @@ test('先頭がつぼまで来たら終わり、そのあとは飛ばせない',
   assert.equal(fire(game, game.line[0]), false);
   for (let i = 0; i < 120; i++) assert.deepEqual(step(game, FRAME), []);
   assert.equal(game.head, LENGTH);
+});
+
+test('「ゆっくり」は、つぼまで来ても終わらず、始まりに待つところまでなめらかに戻り、押すまで止まる', () => {
+  const game = newGame({ level: 'slow' });
+  game.started = true;
+  game.guide = false;
+  runUntil(game, 'push', 100);
+  assert.equal(game.guide, true, '押すボタンをまた教える');
+  let seconds = 0;
+  let moved = 350 * FRAME; // 飛ぶキャラ（480）より、はっきり遅い
+  while (game.push > 0) {
+    const before = game.head;
+    assert.deepEqual(step(game, FRAME), [], '押し戻しは 1 回だけ起きる');
+    assert.ok(game.head < before && before - game.head < moved, 'だんだんゆっくりになる');
+    moved = before - game.head;
+    seconds += FRAME;
+  }
+  assert.ok(moved < 20 * FRAME, '止まる直前は、列の流れと同じくらいゆっくり');
+  assert.ok(seconds > 1.6 && seconds < 2.4, `${seconds.toFixed(2)} 秒`);
+  const rest = LENGTH * RULES.wait;
+  for (let t = 0; t < 60; t += FRAME) assert.deepEqual(step(game, FRAME), []);
+  assert.ok(Math.abs(game.head - rest) < 0.01, '止まって待つ');
+  // 違う色でも、押せばまた流れる。教えるのは、正しく消せるまで続ける
+  fire(game, IDS.find((id) => id !== game.line[0]));
+  runUntil(game, 'miss');
+  assert.ok(game.head > rest);
+  assert.equal(game.guide, true);
+  for (let t = 0; t < RULES.daze + FRAME; t += FRAME) step(game, FRAME);
+  fire(game, game.line[0]);
+  runUntil(game, 'hit');
+  assert.equal(game.guide, false);
+});
+
+test('「ゆっくり」は、違う色ばかり押しても、終わりにならない。ほかの速さは終わる', () => {
+  assert.deepEqual(RULES.pushBack, { slow: true, normal: false, fast: false });
+  const game = newGame({ level: 'slow' });
+  let pushes = 0;
+  for (let t = 0; t < 300; t += FRAME) {
+    fire(game, IDS.find((id) => id !== game.line[0]));
+    pushes += step(game, FRAME).filter((e) => e.type === 'push').length;
+    assert.ok(game.phase === 'play' && game.head < LENGTH && game.head >= 0);
+  }
+  assert.ok(pushes > 8, `${pushes} 回`);
+});
+
+test('押し戻されている途中でも、同じ色なら消える', () => {
+  const game = newGame({ level: 'slow' });
+  game.started = true;
+  runUntil(game, 'push', 100);
+  assert.ok(fire(game, game.line[0]));
+  assert.deepEqual(runUntil(game, 'hit', 3).seen.map((e) => e.type), ['hit']);
+  assert.equal(game.line.length, 29);
 });
 
 test('つぼに着く瞬間に押した正しい色は、間に合う', () => {
