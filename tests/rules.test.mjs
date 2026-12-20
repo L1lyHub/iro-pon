@@ -465,7 +465,7 @@ test('記録: 遊び方・速さ・色の数の組み合わせごとに分かれ
   assert.equal(keys('endless').size, 1);
   assert.equal(new Set(CHOICES.mode.flatMap((mode) => [...keys(mode)])).size, 13);
   assert.equal(recordKey({ ...DEFAULTS, mode: 'sixty' }), '60-3');
-  assert.equal(recordKey({ ...DEFAULTS, sound: 'off' }), '30-normal-3', '公開したあとに変えると、前の記録が消えたように見える');
+  assert.equal(recordKey({ ...DEFAULTS, speed: 'normal', sound: 'off' }), '30-normal-3', '公開したあとに変えると、前の記録が消えたように見える');
 });
 
 test('記録: 「30ぴき」は短くなったときだけ新しくなり、画面に出る 0.1 秒の単位で比べる', () => {
@@ -794,6 +794,17 @@ test('選べるもの: はじめの設定が選択肢の中にあり、「ちょ
     assert.deepEqual(castOf({ mode: 'endless', kinds }), CHARACTERS);
   }
   assert.equal(CHARACTERS.length, 5);
+});
+
+test('はじめの設定: 何も選ばずに始めても、先頭がつぼまで来て終わることがない', () => {
+  const game = createGame({ ids: castOf(DEFAULTS).map((c) => c.id), length: 862, level: DEFAULTS.speed });
+  const types = new Set();
+  for (let t = 0; t < 180; t += 0.05) {
+    // 3 秒に 1 回だけ、先頭と同じ色を押す子
+    if (game.line.length && Math.floor(t / 3) !== Math.floor((t - 0.05) / 3)) fire(game, game.line[0]);
+    for (const e of step(game, 0.05)) types.add(e.type);
+  }
+  assert.ok(types.has('clear') && !types.has('over'), [...types].join(' '));
 });
 
 test('mergeSettings: あとのものを優先し、おかしな値は無視する', () => {

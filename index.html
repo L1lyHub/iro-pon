@@ -148,14 +148,16 @@
   .endless { --sky: #FFD9C2; --road: #D6C9F0; --road-edge: #A28CCB; }
   #game:not(.endless) .dusk { display: none; }
   #lane > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  .walker, .burst {
+  .walker, .burst, #spot {
     position: absolute; left: 0; top: 0;
     width: calc(var(--u) * 40); height: calc(var(--u) * 40);
     margin: calc(var(--u) * -20) 0 0 calc(var(--u) * -20);
     pointer-events: none;
   }
   .walker { will-change: transform; }
-  .walker svg, .burst svg { width: 100%; height: 100%; }
+  .walker svg, .burst svg, #spot svg { width: 100%; height: 100%; }
+  /* 押すボタンが光っている間、列の先頭のうしろに出す丸。あそびかたの絵と同じ */
+  #spot circle { transform-box: fill-box; transform-origin: center; animation: halo 1.1s ease-in-out infinite; }
   .walker.pop svg { animation: pop .28s ease-out forwards; }
   .walker.shake svg { animation: shake .35s ease-in-out; }
   .walker.dizzy svg { animation: knock .9s linear forwards; }
@@ -295,7 +297,7 @@
   @media (max-height: 360px) { #stars { --spread: 1.6; } .clear #buttons, .clear #result { flex-direction: row; gap: 14px; } #score b { font-size: 36px; } .clear .pill { min-width: 0; } }
 
   @media (prefers-reduced-motion: reduce) {
-    .key.hint .halo, .key.hint .body, #home .faces svg, .clear .faces svg, #pot.puff, #pot.boing, #count.tick, #tally.up b { animation: none; }
+    .key.hint .halo, .key.hint .body, #spot circle, #home .faces svg, .clear .faces svg, #pot.puff, #pot.boing, #count.tick, #tally.up b { animation: none; }
     .walker.dizzy svg { animation-name: fade; }
   }
 
@@ -335,6 +337,7 @@
           <g fill="#fff"><circle cy="-9" r="4"/><circle cx="-5" cy="-4" r="4"/><circle cx="5" cy="-4" r="4"/><circle cy="1" r="4"/></g><circle cy="-4" r="3" fill="#FFC23D"/>
         </g>
       </svg>
+      <div id="spot" aria-hidden="true" hidden><svg viewBox="-20 -20 40 40"><circle r="17" fill="#FFE48A" stroke="#FFC23D" stroke-width="1.600"/></svg></div>
       <div id="walkers"></div>
       <svg viewBox="0 0 258 330" aria-hidden="true">
         <path d="M209 62 V30 A22 22 0 0 1 253 30 V62 Z" fill="#C98F5A"/><path d="M216 62 V33 A15 15 0 0 1 246 33 V62 Z" fill="#7A5238"/>
@@ -546,7 +549,8 @@ const CHOICES = {
   kinds: [2, 3, 4], // 「ちょうせん」は選ばず、5 色
   sound: ['on', 'off'],
 };
-const DEFAULTS = { mode: 'thirty', speed: 'normal', kinds: 3, sound: 'on' };
+// はじめの速さは「ゆっくり」。初めて開いた小さな子が、何も選ばずに「あそぶ」を押しても、最後まで消せるようにする
+const DEFAULTS = { mode: 'thirty', speed: 'slow', kinds: 3, sound: 'on' };
 
 // その遊び方で使うキャラ
 const castOf = ({ mode, kinds }) => (mode === 'endless' ? CHARACTERS : CHARACTERS.slice(0, kinds));
@@ -898,7 +902,7 @@ function shotSpeedFrom(value) {
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const app = $('app'), gameBox = $('game'), lane = $('lane'), walkersBox = $('walkers'), pad = $('pad'), pot = $('pot'), meter = $('meter'), panel = $('panel'), home = $('home'), sheet = $('sheet');
+const app = $('app'), gameBox = $('game'), lane = $('lane'), walkersBox = $('walkers'), spot = $('spot'), pad = $('pad'), pot = $('pot'), meter = $('meter'), panel = $('panel'), home = $('home'), sheet = $('sheet');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const byId = new Map(CHARACTERS.map((c) => [c.id, c]));
@@ -958,7 +962,8 @@ function playTones(context, output, tones) {
 }
 
 function sound(name, id) {
-  if (settings.sound === 'off') return;
+  // 離れている間は鳴らさない。最後の 1 匹を消した直後に離れると、あとから出るパネルの音が、捨てた音の仕組みを作り直してしまう
+  if (settings.sound === 'off' || document.hidden) return;
   if (!audio) {
     try { audio = new AudioContext(); } catch { return; } // 音を出せない環境でも、そのまま遊べる
     volume = audio.createGain();
@@ -1077,6 +1082,7 @@ function draw() {
     place(el, pos, calm.matches ? 0 : Math.sin(pos / 7) * 7);
   });
   shotEls.forEach((el, i) => place(el, game.shots[i].pos, 0));
+  place(spot, game.head, 0);
   pad.classList.toggle('dazed', game.daze > 0 || waiting(game) || timeUp(game));
 }
 
@@ -1099,11 +1105,12 @@ function drawMeter(id) {
   meter.setAttribute('aria-valuenow', Math.ceil(left));
 }
 
-// 最初の 1 匹と、つぼに押し戻されたあとの 1 匹は、消せるまで、押すボタンを光らせて揺らす。
+// 最初の 1 匹と、つぼに押し戻されたあとの 1 匹は、消せるまで、押すボタンを光らせて揺らす。列の先頭のうしろにも、同じ色の丸を出す。
 // 飛んでいる間は、つられて同じ色をもう一度押さないように消す
 function drawHint() {
   const target = game.guide && game.phase === 'play' && !game.shots.length && !timeUp(game) ? game.line[0] : null;
   for (const key of pad.querySelectorAll('.key')) key.classList.toggle('hint', key.dataset.id === target);
+  spot.hidden = !target;
 }
 
 // --- 演出 ---
@@ -1494,25 +1501,39 @@ document.addEventListener('pointerdown', () => app.classList.remove('keys'), tru
 // そこで、ブラウザーのタッチの動きを止めて、ボタンはここで押す。キャラのボタンは pointerdown で受けているので押さない。
 // もうズームしているときは何も止めない（止めると、元の大きさに戻せなくなる）
 const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
-let tapped = null; // 今の指が触り始めたボタン
-const letGo = () => tapped?.classList.remove('down');
+const changed = (e) => Array.from(e.changedTouches); // 今、触った指か離した指
+const touched = new Map(); // 指 → 触り始めたボタン。両手で触っても、どの指のボタンも押せるように、指ごとに覚える
+function letGo(finger) {
+  const button = touched.get(finger);
+  touched.delete(finger);
+  button?.classList.remove('down');
+  return button;
+}
 // 小さな画面で、説明や記録が収まらないときだけ、1 本の指で送れるようにする。離したときは止めるので、ここでもズームはしない
 const scrolls = (e) => e.touches.length === 1 && $('sheet-body').contains(e.target) && $('sheet-body').scrollHeight > $('sheet-body').clientHeight;
 document.addEventListener('touchstart', (e) => {
-  letGo();
-  tapped = pad.contains(e.target) ? null : e.target.closest('button, label');
-  tapped?.classList.add('down'); // 止めると :active が付かないので、押した見た目もここで付ける
+  const fingers = new Set(Array.from(e.touches, (t) => t.identifier));
+  for (const finger of touched.keys()) if (!fingers.has(finger)) letGo(finger); // 離したことが伝わらなかった指
+  for (const { identifier, target } of changed(e)) {
+    const button = pad.contains(target) ? null : target.closest('button, label');
+    if (!button) continue;
+    touched.set(identifier, button);
+    button.classList.add('down'); // 止めると :active が付かないので、押した見た目もここで付ける
+  }
   if (e.cancelable && !zoomed() && !scrolls(e)) e.preventDefault();
 }, { passive: false });
-document.addEventListener('touchcancel', letGo);
+document.addEventListener('touchcancel', (e) => { for (const { identifier } of changed(e)) letGo(identifier); });
 document.addEventListener('touchend', (e) => {
-  letGo();
   wakeAudio();
-  if (!e.cancelable || zoomed()) return;
-  e.preventDefault();
-  const { clientX, clientY } = e.changedTouches[0];
-  // 指をずらして、ボタンの外で離したときは押さない
-  if (tapped?.contains(e.target) && tapped.contains(document.elementFromPoint(clientX, clientY))) tapped.click();
+  const ours = e.cancelable && !zoomed();
+  if (ours) e.preventDefault();
+  for (const { identifier, clientX, clientY } of changed(e)) {
+    const button = letGo(identifier);
+    // 指をずらして、ボタンの外で離したときは押さない
+    if (!ours || !button?.contains(document.elementFromPoint(clientX, clientY))) continue;
+    for (const [finger, other] of touched) if (other === button) letGo(finger); // 同じボタンに 2 本の指が触っていても、押すのは 1 回
+    button.click();
+  }
 }, { passive: false });
 
 $('stars').innerHTML = [[-128, 12, 1.700, '#FFC23D'], [129, 9, 1.800, '#FF9F8A'], [-36, -1, 1.300, '#7CC8E6'], [-140, 60, 1.300, '#8CCB74'], [140, 62, 1.500, '#FFC23D'], [-112, 91, 1.400, '#FF9F8A'], [112, 89, 1.700, '#8CCB74']]
