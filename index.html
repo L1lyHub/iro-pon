@@ -76,6 +76,8 @@
   .choice { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
   /* 「60びょう」は速さを選ばない。ほかの行が動かないように、場所は残す */
   #choices[data-mode="sixty"] .choice[data-key="speed"] { visibility: hidden; }
+  /* 選んでいる遊び方の説明。すぐ下の、遊び方の行に寄せる */
+  #about { margin-bottom: -2px; text-align: center; font-size: clamp(15px, 4.4vmin, 20px); font-weight: 700; line-height: 1.3; white-space: nowrap; }
   .chip { position: relative; cursor: pointer; }
   .chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
   .chip span {
@@ -93,6 +95,8 @@
     #play { --d: clamp(104px, 36vh, 180px); }
     .cloud.right { display: none; }
   }
+  /* とても低い横画面では、設定が右上のスピーカーに重ならないように、少し下げる */
+  @media (orientation: landscape) and (max-height: 300px) { #choices { top: 8px; } }
 
   /* 音のオン／オフ。開始画面と、一時停止などのパネルが出ているときだけ見せる */
   #sound {
@@ -264,7 +268,7 @@
     <svg class="cloud right" style="right: 4%; top: 27%" viewBox="0 0 54 28" aria-hidden="true"><circle cx="12" cy="18" r="9"/><circle cx="26" cy="14" r="13"/><circle cx="41" cy="17" r="11"/></svg>
     <div id="home-top"><h1>いろぽん</h1><div id="cast" class="faces" aria-hidden="true"></div></div>
     <button id="play" type="button"><svg viewBox="0 0 40 44" aria-hidden="true"><path d="M6 6 L34 22 L6 38 Z" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/></svg>あそぶ</button>
-    <div id="choices"></div>
+    <div id="choices"><p id="about" aria-live="polite"></p></div>
   </div>
 
   <div id="panel" role="dialog" aria-modal="true" hidden>
@@ -1139,6 +1143,8 @@ function newGame() {
 // --- 開始画面 ---
 const FACE_BOX = '-19 -19 38 38';
 const SMALL_BOX = '-14.500 -18.500 29 35.500'; // 余白を詰めて、小さくても大きく見せる
+// 選んだ遊び方で何をするか。開始画面に一行で出す
+const ABOUT = { thirty: '30ぴき ぜんぶ けそう！', sixty: '60びょうで なんびき けせる？' };
 const LABELS = {
   mode: { name: 'あそびかた', show: (v) => ({ thirty: '30ぴき', sixty: '60びょう' })[v] },
   kinds: { name: 'いろのかず', say: (v) => `${v}いろ`, show: (v) => CHARACTERS.slice(0, v).map((c) => picture(c, SMALL_BOX)).join('') },
@@ -1147,6 +1153,7 @@ const LABELS = {
 
 function drawHome() {
   $('choices').dataset.mode = settings.mode;
+  $('about').textContent = ABOUT[settings.mode];
   $('cast').innerHTML = CHARACTERS.slice(0, settings.kinds).map((c) => picture(c, FACE_BOX)).join('');
 }
 
