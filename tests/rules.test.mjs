@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const source = html.match(/<script id="rules">([\s\S]*?)<\/script>/)[1];
-const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, flowSpeed, fire, step, pointAt, buttonLayout } =
-  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, flowSpeed, fire, step, pointAt, buttonLayout };`)();
+const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout } =
+  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout };`)();
 
 const LENGTH = 862;
 const FRAME = 1 / 60;
@@ -396,6 +396,48 @@ test('でたらめに連打するより、色を見て押すほうが早く終�
     const average = mash.reduce((sum, r) => sum + r.seconds, 0) / mash.length;
     assert.ok(!mash.length || average > look.seconds, `速さ ${speed}・${kinds} 色: 連打 ${average.toFixed(0)} 秒、見て押す ${look.seconds.toFixed(0)} 秒`);
   }
+});
+
+test('時間: 始まってから、消し終わるか終わりになるまでを数える', () => {
+  const cleared = newGame();
+  assert.equal(cleared.time, 0);
+  const { phase, seconds } = play(cleared, { think: 1, pick: right });
+  assert.equal(phase, 'clear');
+  assert.ok(Math.abs(cleared.time - seconds) < 0.001);
+  const over = newGame();
+  over.started = true;
+  runUntil(over, 'over');
+  for (const game of [cleared, over]) {
+    const { time } = game;
+    step(game, 1);
+    assert.equal(game.time, time, '終わったあとは数えない');
+  }
+});
+
+test('記録: 「ゆっくり」は、時間も記録も出さない', () => {
+  assert.deepEqual(RULES.timed, { slow: false, normal: true, fast: true });
+});
+
+test('記録: 速さと色の数の組み合わせごとに分かれる', () => {
+  const keys = CHOICES.speed.flatMap((speed) => CHOICES.kinds.map((kinds) => recordKey({ speed, kinds, sound: 'on' })));
+  assert.equal(new Set(keys).size, 9);
+  assert.equal(recordKey({ speed: 'slow', kinds: 2, sound: 'on' }), recordKey({ speed: 'slow', kinds: 2, sound: 'off' }));
+});
+
+test('記録: 短くなったときだけ新しくなり、画面に出る 0.1 秒の単位で比べる', () => {
+  const first = addRecord({ other: 9 }, 'a', 30.26);
+  assert.deepEqual(first, { time: 30.3, isNew: true, best: 30.3, records: { other: 9, a: 30.3 } });
+  for (const seconds of [30.26, 30.34, 45]) {
+    const again = addRecord(first.records, 'a', seconds);
+    assert.deepEqual([again.isNew, again.best, again.records], [false, 30.3, first.records]);
+  }
+  assert.deepEqual(addRecord(first.records, 'a', 30.2).records, { other: 9, a: 30.2 });
+});
+
+test('記録: 保存した値がこわれていても、使えるものだけを残す', () => {
+  for (const broken of [null, undefined, 5, true, []]) assert.deepEqual(cleanRecords(broken), {});
+  assert.deepEqual(cleanRecords({ a: 12.3, b: '12', c: null, d: -1, e: 0, f: { g: 1 } }), { a: 12.3 });
+  assert.deepEqual(cleanRecords('abc'), {});
 });
 
 test('pointAt: 区切りの間をつなぎ、両端からはみ出さない', () => {
