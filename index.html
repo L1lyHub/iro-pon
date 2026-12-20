@@ -128,11 +128,20 @@
   .walker svg, .burst svg { width: 100%; height: 100%; }
   .walker.pop svg { animation: pop .28s ease-out forwards; }
   .walker.shake svg { animation: shake .35s ease-in-out; }
+  .walker.dizzy svg { animation: knock .9s linear forwards; }
   .burst g { animation: burst .5s ease-out forwards; }
   #pot { transform-box: fill-box; transform-origin: 50% 100%; }
   #pot.puff { animation: puff .25s ease-out; }
   @keyframes pop { 40% { transform: scale(1.35); opacity: 1; } to { transform: scale(.5); opacity: 0; } }
   @keyframes shake { 20% { transform: translateX(-9%); } 45% { transform: translateX(9%); } 70% { transform: translateX(-5%); } }
+  /* ぶつかって跳ね上がり、目を回しながら落ちていく。--side は飛ぶ向き（右が 1、左が -1） */
+  @keyframes knock {
+    0% { transform: none; animation-timing-function: ease-out; }
+    40% { transform: translate(calc(var(--side) * 50%), -60%) rotate(calc(var(--side) * 20deg)) scale(1.35); animation-timing-function: ease-in; }
+    75% { opacity: 1; }
+    100% { transform: translate(calc(var(--side) * 120%), 80%) rotate(calc(var(--side) * 150deg)) scale(1); opacity: 0; }
+  }
+  @keyframes fade { 60% { opacity: 1; } to { opacity: 0; } }
   @keyframes burst { from { transform: scale(.35); } 60% { opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
   @keyframes puff { 35% { transform: scale(1.1, .9); } 70% { transform: scale(.97, 1.05); } }
 
@@ -148,7 +157,6 @@
   .key:focus-visible .ring { opacity: 1; }
   .key .ring { opacity: 0; }
   .key svg { transition: opacity .12s; }
-  #pad.wait .key svg { opacity: .5; }
   @keyframes halo { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 
   /* 一時停止・クリア・終わり */
@@ -174,6 +182,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .key.hint .halo, #home .faces svg, .clear .faces svg, #pot.puff { animation: none; }
+    .walker.dizzy svg { animation-name: fade; }
   }
 
   /* 選んでいるボタンの枠は、キーボードで操作しているときだけ出す。
@@ -262,8 +271,9 @@ const CHARACTERS = [
       { at: 0, from: 185, to: 155, length: 0.12, volume: 0.11, wave: 'sawtooth', formants: [680, 2000], hold: 0.6 },
       { at: 0.16, from: 260, to: 320, length: 0.1, volume: 0.125, wave: 'sawtooth', formants: [640, 1150], hold: 0.6 },
     ],
+    eye: { x: 7, y: -10, r: 1.8, cross: 2.3 },
     art: '<circle cx="-7" cy="-10" r="5" fill="#5DB04C"/><circle cx="7" cy="-10" r="5" fill="#5DB04C"/><circle r="13" fill="#6FC25C"/>' +
-      '<circle cx="-7" cy="-10" r="3.4" fill="#fff"/><circle cx="7" cy="-10" r="3.4" fill="#fff"/><circle cx="-7" cy="-10" r="1.8" fill="#4A382B"/><circle cx="7" cy="-10" r="1.8" fill="#4A382B"/>' +
+      '<circle cx="-7" cy="-10" r="3.4" fill="#fff"/><circle cx="7" cy="-10" r="3.4" fill="#fff"/>' +
       '<path d="M-6 2 Q0 8 6 2" fill="none" stroke="#4A382B" stroke-width="1.4" stroke-linecap="round"/><circle cx="-9" cy="2" r="2" fill="#F7A8A0"/><circle cx="9" cy="2" r="2" fill="#F7A8A0"/>',
   },
   {
@@ -273,8 +283,9 @@ const CHARACTERS = [
       { at: 0, from: 1900, to: 2500, length: 0.075, volume: 0.16, hold: 0.4 },
       { at: 0.085, from: 2700, to: 1700, length: 0.14, volume: 0.18, hold: 0.4 },
     ],
+    eye: { x: 5, y: -2, r: 1.7, cross: 2.5 },
     art: '<path d="M-3 -12 Q-4 -18 0 -16 Q4 -19 3 -12 Z" fill="#F5B921"/><circle r="13" fill="#FFD84D"/>' +
-      '<circle cx="-5" cy="-2" r="1.7" fill="#4A382B"/><circle cx="5" cy="-2" r="1.7" fill="#4A382B"/><path d="M-3.5 2 L3.5 2 L0 6.5 Z" fill="#F08A24"/>' +
+      '<path d="M-3.5 2 L3.5 2 L0 6.5 Z" fill="#F08A24"/>' +
       '<circle cx="-9" cy="3" r="2" fill="#F9A66C"/><circle cx="9" cy="3" r="2" fill="#F9A66C"/>',
   },
   {
@@ -284,8 +295,9 @@ const CHARACTERS = [
       { at: 0, from: 260, to: 620, length: 0.09, volume: 0.32, hold: 0.3 },
       { at: 0.11, from: 340, to: 880, length: 0.11, volume: 0.32, hold: 0.3 },
     ],
+    eye: { x: 5, y: -2, r: 1.7, cross: 2.5 },
     art: '<circle cx="-8" cy="10" r="4.5" fill="#D94A48"/><circle cy="12" r="4.5" fill="#D94A48"/><circle cx="8" cy="10" r="4.5" fill="#D94A48"/><circle r="13" fill="#F0645F"/>' +
-      '<circle cx="-5" cy="-2" r="1.7" fill="#4A382B"/><circle cx="5" cy="-2" r="1.7" fill="#4A382B"/><circle cy="4" r="2.8" fill="#FFD9CF" stroke="#4A382B" stroke-width="1.1"/>',
+      '<circle cy="4" r="2.8" fill="#FFD9CF" stroke="#4A382B" stroke-width="1.1"/>',
   },
   {
     id: 'penguin', name: 'ペンギン', color: '#4F9BDD', base: '#2F6FA8', note: 659.25,
@@ -294,8 +306,9 @@ const CHARACTERS = [
       { at: 0, from: 430, to: 360, length: 0.1, volume: 0.155, wave: 'sawtooth', formants: [850, 1300], hold: 0.4 },
       { at: 0.14, from: 460, to: 340, length: 0.15, volume: 0.165, wave: 'sawtooth', formants: [850, 1300], hold: 0.4 },
     ],
+    eye: { x: 4.5, y: -1, r: 1.7, cross: 2.5 },
     art: '<circle r="13" fill="#4F9BDD"/><ellipse cy="3.5" rx="9" ry="8.5" fill="#fff"/>' +
-      '<circle cx="-4.5" cy="-1" r="1.7" fill="#4A382B"/><circle cx="4.5" cy="-1" r="1.7" fill="#4A382B"/><path d="M-3 2 L3 2 L0 6 Z" fill="#F5A623"/>',
+      '<path d="M-3 2 L3 2 L0 6 Z" fill="#F5A623"/>',
   },
 ];
 
@@ -311,7 +324,7 @@ const RULES = {
   wait: 0.75,         // 最初の 1 回を押すまでは、ここより先へ進まない。道の長さに対する割合
   goal: 32,           // 道の終わりのこれだけ手前で、つぼに着いたことにする
   shotSpeed: 480,     // 飛ばしたキャラが 1 秒に進む道のり。子どもが目で追える速さにする
-  backSpeed: 600,     // 跳ね返ったキャラが 1 秒に戻る道のり
+  daze: 0.2,          // 違う色で弾かれたあと、次を飛ばせるまでの秒数
   sinkSpeed: 60,      // 終わったとき、先頭がつぼに入る速さ
 };
 
@@ -323,6 +336,14 @@ const CHOICES = {
   sound: ['on', 'off'],
 };
 const DEFAULTS = { speed: 'normal', kinds: 3, count: 30, sound: 'on' };
+
+// キャラの絵の中身。dizzy なら、目を ✕ にする。目は左右対称で、eye の cross は ✕ の大きさ
+function drawCharacter({ art, eye: { x, y, r, cross } }, dizzy = false) {
+  const eyes = [-x, x].map((cx) => (dizzy
+    ? `<path d="M${cx - cross} ${y - cross} L${cx + cross} ${y + cross} M${cx + cross} ${y - cross} L${cx - cross} ${y + cross}" stroke="#4A382B" stroke-width="1.7" stroke-linecap="round"/>`
+    : `<circle cx="${cx}" cy="${y}" r="${r}" fill="#4A382B"/>`));
+  return art + eyes.join('');
+}
 
 // 効果音。1 つの音は、at 秒後に from から to（Hz）へ変わりながら、length 秒で消える。
 // hold は、長さのうち同じ大きさで伸ばす割合。formants は、声のように響かせる高さ（口の形にあたる）。
@@ -355,6 +376,46 @@ const SOUNDS = {
   ],
 };
 
+// 遊んでいる間の音楽。くり返して鳴らす。melody は 1 行が 1 小節で、8 つに区切る。「.」は前の音を伸ばす。
+// chords は小節ごとの和音。2 つ書くと、小節の前半と後半で替わる。
+// 消える音（ド・ミ・ソ・ラから上がる音）とぶつからないように、ハ長調の音だけで作る
+const SONG = {
+  bpm: 116,
+  melody: [
+    'E5 . G5 . E5 D5 C5 .', 'C5 D5 E5 . A4 . . .', 'A4 . C5 . A4 C5 D5 .', 'D5 E5 D5 . G4 . . .',
+    'E5 . G5 . E5 D5 C5 .', 'C5 D5 E5 . A5 . . .', 'A5 . F5 . G5 F5 D5 .', 'C5 . G4 . C5 . . .',
+    'F5 . A5 . F5 . C5 .', 'E5 . G5 . E5 . . .', 'D5 . F5 . D5 E5 F5 .', 'G5 . F5 . D5 . . .',
+    'E5 . G5 . E5 D5 C5 .', 'C5 D5 E5 . A5 . . .', 'A5 . F5 . G5 F5 D5 .', 'C5 . G4 . C5 . . .',
+  ],
+  chords: ['C', 'Am', 'F', 'G', 'C', 'Am', 'F G', 'C', 'F', 'C', 'Dm', 'G', 'C', 'Am', 'F G', 'C'],
+};
+const CHORDS = { // 低い音 2 つと、重ねる音 2 つ
+  C: ['C3', 'G3', 'E4', 'G4'], Am: ['A3', 'E3', 'E4', 'A4'], F: ['F3', 'C3', 'F4', 'A4'], G: ['G3', 'D3', 'D4', 'G4'], Dm: ['D3', 'A3', 'F4', 'A4'],
+};
+const pitch = (name) => 440 * 2 ** (({ C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 })[name[0]] / 12 + Number(name[1]) - 4);
+
+// SONG を、SOUNDS と同じ形の音の一覧にする
+function makeSong({ bpm, melody, chords } = SONG) {
+  const beat = 60 / bpm / 2; // 区切り 1 つの秒数
+  const tones = [];
+  const add = (step, name, length, volume, wave) => tones.push({ at: step * beat, from: pitch(name), to: pitch(name), length, volume, wave });
+  melody.forEach((bar, n) => {
+    const names = bar.split(' ');
+    names.forEach((name, i) => {
+      if (name === '.') return;
+      const next = names.findIndex((other, j) => j > i && other !== '.');
+      add(n * 8 + i, name, ((next < 0 ? 8 : next) - i) * beat * 0.95, 0.075, 'triangle');
+    });
+    const [first, second = first] = chords[n].split(' ');
+    [first, second].forEach((chord, half) => {
+      const [low, fifth, ...pair] = CHORDS[chord];
+      add(n * 8 + half * 4, half && first === second ? fifth : low, beat * 1.6, 0.07, 'triangle');
+      for (const name of pair) add(n * 8 + half * 4 + 2, name, beat * 0.8, 0.025, 'triangle');
+    });
+  });
+  return { seconds: melody.length * 8 * beat, tones };
+}
+
 // はじめの設定に、あとから渡したものほど優先して重ねる。おかしな値は無視する
 function mergeSettings(...sources) {
   const settings = { ...DEFAULTS };
@@ -379,7 +440,7 @@ function makeLine(ids, count, random = Math.random, maxRun = RULES.maxRun) {
 }
 
 function createGame({ ids, length, speed = RULES.speeds.normal, shotSpeed = RULES.shotSpeed, count = RULES.count, random }) {
-  return { line: makeLine(ids, count, random), head: 0, shot: null, phase: 'play', started: false, total: count, speed, shotSpeed, length };
+  return { line: makeLine(ids, count, random), head: 0, shot: null, daze: 0, phase: 'play', started: false, total: count, speed, shotSpeed, length };
 }
 
 // 列の流れる速さ。始まりの数匹が出てくる間だけ速く、そのあとは難しさの速さ。
@@ -395,9 +456,9 @@ function flowSpeed(game) {
 
 // ボタンが押された。飛ばせたら true
 function fire(game, id) {
-  if (game.phase !== 'play' || game.shot) return false;
+  if (game.phase !== 'play' || game.shot || game.daze > 0) return false;
   game.started = true;
-  game.shot = { id, pos: game.length, back: false };
+  game.shot = { id, pos: game.length };
   return true;
 }
 
@@ -412,13 +473,10 @@ function step(game, seconds) {
     game.head += flowSpeed(game) * seconds;
   }
 
-  if (shot && shot.back) {
-    shot.pos += RULES.backSpeed * seconds;
-    if (shot.pos >= game.length) {
-      game.shot = null;
-      events.push({ type: 'back' });
-    }
-  } else if (shot) {
+  if (game.daze > 0) {
+    game.daze = Math.max(0, game.daze - seconds);
+  }
+  if (shot) {
     shot.pos -= game.shotSpeed * seconds;
     const touch = game.head + RULES.spacing;
     if (shot.pos <= touch) {
@@ -433,15 +491,16 @@ function step(game, seconds) {
           events.push({ type: 'clear' });
         }
       } else {
-        shot.back = true;
+        // 違う色は、その場で弾かれる
         events.push({ type: 'miss', id: shot.id, pos: shot.pos });
+        game.shot = null;
+        game.daze = RULES.daze;
       }
     }
   }
 
   // 飛んでいる途中のキャラがいれば、当たるかどうかを先に決める
-  const flying = game.shot && !game.shot.back;
-  if (game.phase === 'play' && !flying && game.head >= game.length - RULES.goal) {
+  if (game.phase === 'play' && !game.shot && game.head >= game.length - RULES.goal) {
     game.phase = 'over';
     events.push({ type: 'over' });
   }
@@ -494,7 +553,7 @@ function saveSettings() {
 const settings = mergeSettings(loadSettings(), query);
 
 const STAR = 'M0 -10 L3 -3.5 L10 -3 L4.600 1.600 L6.400 8.600 L0 4.800 L-6.400 8.600 L-4.600 1.600 L-10 -3 L-3 -3.500 Z';
-const picture = (c, box = '-20 -20 40 40') => `<svg viewBox="${box}" aria-hidden="true">${c.art}</svg>`;
+const picture = (c, box = '-20 -20 40 40') => `<svg viewBox="${box}" aria-hidden="true">${drawCharacter(c)}</svg>`;
 
 // --- 音 ---
 let audio = null;
@@ -534,12 +593,54 @@ function sound(name, id) {
     volume = audio.createGain();
     volume.gain.value = 0.9;
     volume.connect(audio.destination);
+    renderSong().then((buffer) => { song = buffer; playMusic(); }, () => {}); // 作れなければ、効果音だけで遊ぶ
   }
   const tones = SOUNDS[name](byId.get(id));
   if (audio.state === 'running') { playTones(audio, volume, tones); return; }
   // ブラウザーは、画面を押すまで音を止めている。すぐ鳴らせなかった音は、たまって一度に鳴らないように捨てる
   const asked = performance.now();
   audio.resume().then(() => { if (performance.now() - asked < 300) playTones(audio, volume, tones); }, () => {});
+}
+
+// --- 音楽 ---
+let song = null;    // 1 回分の音楽。初めに 1 度だけ作って、くり返す
+let music = null;   // 鳴っている間だけ { source, fade, from }
+let musicAt = 0;    // 次に鳴らし始めるところ（秒）。一時停止のあと、続きから鳴らす
+
+function renderSong() {
+  const { seconds, tones } = makeSong();
+  const rate = 44100;
+  const off = new OfflineAudioContext(1, Math.round(seconds * rate), rate);
+  playTones(off, off.destination, tones);
+  return off.startRendering();
+}
+
+function stopMusic() {
+  if (!music) return;
+  const { source, fade, from } = music;
+  music = null;
+  const now = audio.currentTime;
+  musicAt = (musicAt + now - from) % song.duration;
+  source.onended = () => fade.disconnect();
+  if (document.hidden) { source.stop(); return; } // 音が休む前に止めて、戻ったときに残りが鳴らないようにする
+  fade.gain.cancelScheduledValues(now);
+  fade.gain.setValueAtTime(fade.gain.value, now);
+  fade.gain.linearRampToValueAtTime(0, now + 0.25);
+  source.stop(now + 0.3);
+}
+
+// 遊んでいる間だけ鳴らす。開始画面、一時停止、クリア、終わりでは止める
+function playMusic() {
+  if (settings.sound === 'off' || paused || game?.phase !== 'play') { stopMusic(); return; }
+  if (music || !song) return;
+  const now = audio.currentTime;
+  const fade = new GainNode(audio, { gain: 0 });
+  const source = new AudioBufferSourceNode(audio, { buffer: song, loop: true });
+  fade.gain.setValueAtTime(0, now);
+  fade.gain.linearRampToValueAtTime(1, now + 0.15);
+  source.connect(fade).connect(volume);
+  source.start(now, musicAt);
+  music = { source, fade, from: now };
 }
 
 function drawSound() {
@@ -588,8 +689,7 @@ function draw() {
     place(el, pos, calm.matches ? 0 : Math.sin(pos / 7) * 7);
   });
   if (shotEl && game.shot) {
-    const { pos, back } = game.shot;
-    place(shotEl, pos, back && !calm.matches ? (roadLength - pos) * 2 : 0);
+    place(shotEl, game.shot.pos, 0);
   }
 }
 
@@ -618,18 +718,33 @@ function removeAfter(el, ms) {
   setTimeout(() => el.remove(), ms);
 }
 
-function burst(pos, c) {
+function spark(pos, bits) {
   const el = document.createElement('div');
   el.className = 'burst';
+  el.innerHTML = `<svg viewBox="-20 -20 40 40" aria-hidden="true"><g>${bits.join('')}</g></svg>`;
+  place(el, pos, 0);
+  walkersBox.append(el);
+  removeAfter(el, 500);
+}
+
+// 同じ色で消えたとき
+function burst(pos, c) {
   const bits = Array.from({ length: 8 }, (_, i) => {
     const a = (i / 8) * Math.PI * 2;
     const at = `translate(${(Math.cos(a) * 19).toFixed(1)} ${(Math.sin(a) * 19).toFixed(1)})`;
     return i % 2 ? `<circle transform="${at}" r="2.600" fill="${c.color}"/>` : `<path transform="${at} scale(.5)" d="${STAR}" fill="#FFC23D"/>`;
   });
-  el.innerHTML = `<svg viewBox="-20 -20 40 40" aria-hidden="true"><g>${bits.join('')}</g></svg>`;
+  spark(pos, bits);
+}
+
+// 違う色で弾かれたとき。目が ✕ になって、道の広いほうへ飛んでいく
+function knock(el, pos, c) {
   place(el, pos, 0);
-  walkersBox.append(el);
-  removeAfter(el, 500);
+  el.firstElementChild.innerHTML = drawCharacter(c, true);
+  el.style.setProperty('--side', pointAt(roadPoints, POINT_STEP, pos)[0] < 129 ? 1 : -1);
+  el.classList.add('dizzy');
+  removeAfter(el, 900);
+  spark(pos - RULES.spacing / 2, Array.from({ length: 6 }, (_, i) => `<path transform="rotate(${i * 60 + 30})" d="M0 -13 V-18" stroke="#8A6B4F" stroke-width="2" stroke-linecap="round"/>`));
 }
 
 function onEvent(e) {
@@ -645,16 +760,14 @@ function onEvent(e) {
   } else if (e.type === 'miss') {
     sound('miss');
     replay(walkers[0], 'shake');
-    pad.classList.add('wait');
-  } else if (e.type === 'back') {
-    shotEl.remove();
+    knock(shotEl, e.pos, byId.get(e.id));
     shotEl = null;
-    pad.classList.remove('wait');
   } else if (e.type === 'clear') {
+    playMusic();
     panelTimer = setTimeout(openPanel, 700, 'clear');
   } else if (e.type === 'over') {
     sound('over');
-    pad.classList.remove('wait');
+    playMusic();
     panelTimer = setTimeout(openPanel, 1100, 'over');
   }
 }
@@ -677,7 +790,7 @@ function makeKey(c) {
   key.innerHTML = `<svg viewBox="-15 -18.500 30 37" aria-hidden="true">
     <circle class="halo" cy="1.500" r="16" fill="#FFE48A" stroke="#FFC23D" stroke-width="1.200"/>
     <circle class="ring" cy="2" r="16" fill="none" stroke="#6B4A33" stroke-width="1.200"/>
-    <circle cy="4.500" r="13.200" fill="${c.base}"/><g class="face">${c.art}</g></svg>`;
+    <circle cy="4.500" r="13.200" fill="${c.base}"/><g class="face">${drawCharacter(c)}</g></svg>`;
   let downAt = 0;
   const release = () => setTimeout(() => key.classList.remove('down'), Math.max(0, 120 - (performance.now() - downAt)));
   key.addEventListener('pointerdown', (e) => {
@@ -750,6 +863,7 @@ function closePanel() {
 function pause() {
   if (paused || game.phase !== 'play') return;
   paused = true;
+  playMusic();
   openPanel('pause');
 }
 
@@ -763,12 +877,14 @@ function newGame() {
   $('faces').innerHTML = cast.map((c) => picture(c, FACE_BOX)).join('');
   walkersBox.replaceChildren();
   shotEl = null;
-  pad.classList.remove('wait');
+  stopMusic();
+  musicAt = 0;
   game = createGame({ ids: cast.map((c) => c.id), length: roadLength, speed: RULES.speeds[settings.speed], shotSpeed: shotSpeedFrom(query.shot), count: settings.count });
   walkers = game.line.map(makeWalker);
   layout();
   drawMeter();
   drawHint();
+  playMusic();
 }
 
 // --- 開始画面 ---
@@ -826,7 +942,7 @@ function startGame() {
 }
 
 $('pause').addEventListener('click', () => { sound('tap'); pause(); });
-$('resume').addEventListener('click', () => { if (settled()) { sound('tap'); closePanel(); } });
+$('resume').addEventListener('click', () => { if (settled()) { sound('tap'); closePanel(); playMusic(); } });
 $('again').addEventListener('click', () => { if (settled()) { sound('tap'); closePanel(); newGame(); } });
 $('back').addEventListener('click', () => { if (settled()) { sound('tap'); goHome(); } });
 $('sound').addEventListener('click', () => {

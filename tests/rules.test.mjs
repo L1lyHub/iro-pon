@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const source = html.match(/<script id="rules">([\s\S]*?)<\/script>/)[1];
-const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, mergeSettings, shotSpeedFrom, makeLine, createGame, flowSpeed, fire, step, pointAt, buttonLayout } =
-  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, mergeSettings, shotSpeedFrom, makeLine, createGame, flowSpeed, fire, step, pointAt, buttonLayout };`)();
+const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, flowSpeed, fire, step, pointAt, buttonLayout } =
+  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, flowSpeed, fire, step, pointAt, buttonLayout };`)();
 
 const LENGTH = 862;
 const FRAME = 1 / 60;
@@ -58,7 +58,7 @@ const right = (game) => game.line[0];
 
 test('キャラの一覧: id が重ならず、絵と色がそろっている', () => {
   assert.equal(new Set(CHARACTERS.map((c) => c.id)).size, CHARACTERS.length);
-  for (const c of CHARACTERS) for (const key of ['id', 'name', 'color', 'base', 'note', 'voice', 'art']) assert.ok(c[key], `${c.id} の ${key}`);
+  for (const c of CHARACTERS) for (const key of ['id', 'name', 'color', 'base', 'note', 'voice', 'eye', 'art']) assert.ok(c[key], `${c.id} の ${key}`);
 });
 
 test('makeLine: 個数が合い、一覧の色だけで、同じ色は 3 つまで', () => {
@@ -144,16 +144,40 @@ test('同じ色なら、先頭と一緒に消えて、次が先頭になる', ()
   assert.equal(game.shot, null);
 });
 
-test('違う色なら、減らずに跳ね返り、戻るまで次を飛ばせない', () => {
+test('違う色なら、減らずにその場で弾かれ、少しだけ間を置いて次を飛ばせる', () => {
   const game = newGame();
   const wrong = IDS.find((id) => id !== game.line[0]);
   fire(game, wrong);
   runUntil(game, 'miss');
   assert.equal(game.line.length, 30);
+  assert.equal(game.shot, null);
   assert.equal(fire(game, game.line[0]), false);
-  runUntil(game, 'back');
+  for (let t = 0; t < RULES.daze + FRAME; t += FRAME) step(game, FRAME);
   assert.equal(game.line.length, 30);
   assert.equal(fire(game, game.line[0]), true);
+});
+
+test('目を回した絵は、どのキャラも目だけが変わる', () => {
+  for (const c of CHARACTERS) {
+    const [usual, dizzy] = [drawCharacter(c), drawCharacter(c, true)];
+    assert.ok(usual.startsWith(c.art) && dizzy.startsWith(c.art), c.id);
+    assert.equal(usual.slice(c.art.length).match(/<circle/g).length, 2, c.id);
+    assert.equal(dizzy.slice(c.art.length).match(/<path/g).length, 2, c.id);
+  }
+});
+
+test('音楽: 16 小節がハ長調の音だけでできていて、くり返しの中に収まる', () => {
+  assert.ok(Math.abs(pitch('A4') - 440) < 0.001 && Math.abs(pitch('C5') - 523.25) < 0.01 && Math.abs(pitch('B3') - 246.94) < 0.01);
+  const { seconds, tones } = makeSong();
+  assert.ok(Math.abs(seconds - (16 * 4 * 60) / 116) < 0.001);
+  const inScale = new Set([0, 2, 4, 5, 7, 9, 11]);
+  for (const t of tones) {
+    const semitones = 12 * Math.log2(t.from / pitch('C4'));
+    assert.ok(Math.abs(semitones - Math.round(semitones)) < 0.001 && inScale.has(((Math.round(semitones) % 12) + 12) % 12), `${t.from} Hz`);
+    assert.ok(t.at >= 0 && t.length > 0.05 && t.at + t.length < seconds - 0.03, `${t.at} 秒の音がはみ出す`);
+  }
+  // どこで重なっても、効果音の邪魔をしない大きさ
+  for (const { at } of tones) assert.ok(tones.filter((t) => t.at <= at && at < t.at + t.length).reduce((sum, t) => sum + t.volume, 0) < 0.25);
 });
 
 test('飛んでいる間は、次を飛ばせない', () => {
