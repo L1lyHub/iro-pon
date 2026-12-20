@@ -593,7 +593,7 @@ function sound(name, id) {
     volume = audio.createGain();
     volume.gain.value = 0.9;
     volume.connect(audio.destination);
-    renderSong().then((buffer) => { song = buffer; playMusic(); }, () => {}); // 作れなければ、効果音だけで遊ぶ
+    if (!song) renderSong().then((buffer) => { song = buffer; playMusic(); }, () => {}); // 作れなければ、効果音だけで遊ぶ
   }
   const tones = SOUNDS[name](byId.get(id));
   if (audio.state === 'running') { playTones(audio, volume, tones); return; }
@@ -632,7 +632,7 @@ function stopMusic() {
 // 遊んでいる間だけ鳴らす。開始画面、一時停止、クリア、終わりでは止める
 function playMusic() {
   if (settings.sound === 'off' || paused || game?.phase !== 'play') { stopMusic(); return; }
-  if (music || !song) return;
+  if (music || !song || !audio) return;
   const now = audio.currentTime;
   const fade = new GainNode(audio, { gain: 0 });
   const source = new AudioBufferSourceNode(audio, { buffer: song, loop: true });
@@ -641,6 +641,20 @@ function playMusic() {
   source.connect(fade).connect(volume);
   source.start(now, musicAt);
   music = { source, fade, from: now };
+}
+
+// 画面を離れるときに、音の仕組みを捨てる。次にボタンを押したとき、sound() が新しく作る。
+// iPhone では、休ませて戻ったときに再開すると、動いているように見えて音が出ないことがある（WebKit Bug 276016 など）
+function dropAudio() {
+  if (!audio) return;
+  stopMusic();
+  audio.close().catch(() => {});
+  audio = volume = null;
+}
+
+// 電話などで音が止められていたら、指を離したときに再開する。iPhone は、触った瞬間（pointerdown）には再開させてくれない
+function wakeAudio() {
+  if (audio && audio.state !== 'running') audio.resume().catch(() => {});
 }
 
 function drawSound() {
@@ -953,9 +967,9 @@ $('sound').addEventListener('click', () => {
 });
 $('play').addEventListener('click', startGame);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && game.started) pause();
-  // 画面を離れている間は、音の仕組みも休ませる
-  if (audio) (document.hidden ? audio.suspend() : audio.resume()).catch(() => {});
+  if (!document.hidden) return;
+  pause(); // 戻ったとき、必ずボタンを押して続ける。iPhone では、押したときにしか音を始められない
+  dropAudio();
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -980,6 +994,7 @@ document.addEventListener('touchstart', (e) => {
 document.addEventListener('touchcancel', letGo);
 document.addEventListener('touchend', (e) => {
   letGo();
+  wakeAudio();
   if (!e.cancelable || zoomed()) return;
   e.preventDefault();
   const { clientX, clientY } = e.changedTouches[0];
