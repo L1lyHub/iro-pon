@@ -838,6 +838,26 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
+// --- 連続タップのズームを止める ---
+// iPhone の Safari は、touch-action を指定していても、続けてタップするとズームすることがある（WebKit Bug 218015）。
+// そこで、ブラウザーのタップの動きを止めて、ボタンはここで押す。キャラのボタンは pointerdown で受けているので押さない。
+// もうズームしているときは何も止めない（止めると、元の大きさに戻せなくなる）
+const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
+let tapped = null; // 今の指が触り始めたボタン
+document.addEventListener('touchstart', (e) => {
+  const playing = gameBox.contains(e.target);
+  // 2 本の指で広げる動きは、遊ぶ画面でだけ止める
+  tapped = (playing || e.touches.length === 1) && !pad.contains(e.target) ? e.target.closest('button, label') : null;
+  if (playing && e.cancelable && !zoomed()) e.preventDefault();
+}, { passive: false });
+document.addEventListener('touchend', (e) => {
+  if (!e.cancelable || zoomed()) return;
+  e.preventDefault();
+  const { clientX, clientY } = e.changedTouches[0];
+  // 指をずらして、ボタンの外で離したときは押さない
+  if (tapped?.contains(e.target) && tapped.contains(document.elementFromPoint(clientX, clientY))) tapped.click();
+}, { passive: false });
+
 $('stars').innerHTML = [[40, 60, 1.700, '#FFC23D'], [300, 84, 2, '#FF9F8A'], [176, 28, 1.300, '#7CC8E6'], [22, 214, 1.300, '#8CCB74'], [318, 226, 1.500, '#FFC23D'], [52, 372, 1.400, '#FF9F8A'], [290, 378, 1.700, '#8CCB74']]
   .map(([x, y, s, fill]) => `<path transform="translate(${x} ${y}) scale(${s})" d="${STAR}" fill="${fill}"/>`).join('');
 
