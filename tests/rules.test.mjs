@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const source = html.match(/<script id="rules">([\s\S]*?)<\/script>/)[1];
-const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, createEndless, castOf, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout } =
-  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, createEndless, castOf, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout };`)();
+const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, createEndless, castOf, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout, pickButton } =
+  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, createEndless, castOf, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout, pickButton };`)();
 
 const LENGTH = 862;
 const FRAME = 1 / 60;
@@ -702,16 +702,52 @@ test('pointAt: 区切りの間をつなぎ、両端からはみ出さない', ()
   assert.deepEqual(pointAt(points, 2, 99), [10, 20]);
 });
 
-test('buttonLayout: 横 1 列は 4 つまで、はみ出さない', () => {
-  const rows = (n) => buttonLayout(n, 390, 150).rows;
-  assert.deepEqual([2, 3, 4, 5, 6, 7, 8, 9].map(rows), [[2], [3], [4], [2, 3], [3, 3], [3, 4], [4, 4], [3, 3, 3]]);
-  for (const n of [2, 3, 4, 5, 8]) {
-    for (const [w, h] of [[320, 120], [390, 150], [640, 230], [300, 320]]) {
-      const b = buttonLayout(n, w, h);
-      assert.ok(b.width * Math.max(...b.rows) <= w && b.height * b.rows.length <= h, `${n} 個、${w}×${h}`);
-      assert.ok(b.height > 0);
+const PADS = [[320, 116], [320, 136], [375, 149], [393, 160], [393, 187], [412, 253], [463, 268], [640, 175], [640, 269], [300, 320]];
+
+test('buttonLayout: 4 つまでは横 1 列、5 つからは 1 つおきに上へずらす。順番はいつも左から', () => {
+  for (const [w, h] of PADS) {
+    for (const n of [2, 3, 4, 5, 6]) {
+      const { at, width, height, keyWidth } = buttonLayout(n, w, h), name = `${n} 個、${w}×${h}`;
+      assert.equal(at.length, n, name);
+      assert.ok(width > 0 && Math.abs(width / height - 30 / 37) < 1e-9, name);
+      for (let i = 0; i < n; i++) {
+        assert.ok(at[i].x - width / 2 >= 0 && at[i].x + width / 2 <= w && at[i].y - height / 2 >= 0 && at[i].y + height / 2 <= h, `${name}: はみ出さない`);
+        assert.ok(at[i].x - keyWidth / 2 >= -1e-6 && at[i].x + keyWidth / 2 <= w + 1e-6, `${name}: 押せる範囲もはみ出さない`);
+        if (i) assert.ok(at[i].x > at[i - 1].x, `${name}: 左から順`);
+        if (n <= 4) assert.equal(at[i].y, h / 2, name);
+        else if (i) assert.ok(i % 2 ? at[i].y < at[0].y : at[i].y === at[0].y, `${name}: 1 つおきに上`);
+      }
     }
   }
+});
+
+test('buttonLayout: 互い違いのボタンは重ならず、2 段に分けて並べるより 2 割以上大きい', () => {
+  for (const [w, h] of PADS.filter(([, h]) => h < 250)) {
+    const { at, width, height } = buttonLayout(5, w, h), k = width / 30, name = `${w}×${h}`;
+    for (let i = 0; i < 5; i++) for (let j = 0; j < i; j++) {
+      const down = Math.max(0, Math.abs(at[i].y - at[j].y) - 6.5 * k);
+      assert.ok(Math.hypot(at[i].x - at[j].x, down) >= 29.9 * k, `${name}: ${j} と ${i} の間があく`);
+    }
+    assert.ok(height >= 1.2 * Math.min(h / 2 - 6, ((w / 3 - 6) * 37) / 30), `${name}: 大きい ${height}`);
+  }
+});
+
+test('pickButton: 絵の上なら必ずそのボタン、間なら近いほう、離れすぎたら押したことにしない', () => {
+  for (const [w, h] of PADS) {
+    for (const n of [2, 3, 4, 5]) {
+      const plan = buttonLayout(n, w, h), k = plan.width / 30;
+      plan.at.forEach(({ x, y }, i) => {
+        assert.equal(pickButton(plan, x, y), i);
+        for (let a = 0; a < 24; a++) for (const down of [0, 4.5]) {
+          const px = x + Math.cos((a / 12) * Math.PI) * 13 * k, py = y + (Math.sin((a / 12) * Math.PI) * 13 + down) * k;
+          assert.equal(pickButton(plan, px, py), i, `${n} 個、${w}×${h}、${i} 番の端 ${a}`);
+        }
+      });
+    }
+  }
+  const row = buttonLayout(2, 640, 150);
+  assert.equal(pickButton(row, 5, 75), -1);
+  assert.equal(pickButton(row, row.at[0].x, 1), 0);
 });
 
 test('選べるもの: はじめの設定が選択肢の中にあり、「ちょうせん」だけが、色の数によらず一覧の全部を使う', () => {

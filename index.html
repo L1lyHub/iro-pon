@@ -60,7 +60,7 @@
     padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   }
   /* 「ちょうせん」を選ぶと、遊ぶ画面と同じ夕焼けの色になる。「あそぶ」と、選んだ枠は、道と同じ紫 */
-  #home.endless { --orange: #B59AE4; --orange-deep: #8767BF; --orange-text: #3B2563; --chip-edge: #E8BDA6; }
+  #home.endless, #panel.endless { --orange: #B59AE4; --orange-deep: #8767BF; --orange-text: #3B2563; --chip-edge: #E8BDA6; }
   /* 沈んでいく夕日。隠れた設定の行の場所に見える */
   #home.endless::before { content: ''; position: absolute; left: 50%; bottom: 0; width: min(56vmin, 320px); aspect-ratio: 2; transform: translateX(-50%); border-radius: 999px 999px 0 0; background: #FFB877; }
   .cloud { position: absolute; width: clamp(64px, 20vmin, 130px); fill: #fff; opacity: .8; }
@@ -178,9 +178,9 @@
   @keyframes puff { 35% { transform: scale(1.1, .9); } 70% { transform: scale(.97, 1.05); } }
 
   /* ボタン */
-  #pad { grid-area: pad; width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; touch-action: none; }
-  .row { flex: 1 1 0; min-height: 0; display: flex; justify-content: center; }
-  .key { flex: 0 1 auto; display: grid; place-items: center; touch-action: none; outline: none; }
+  #pad { grid-area: pad; position: relative; isolation: isolate; width: 100%; height: 100%; min-height: 0; touch-action: none; }
+  .key { position: absolute; z-index: 1; display: grid; place-items: center; touch-action: none; outline: none; }
+  .key.hint { z-index: 0; }         /* 光が、隣のボタンの上にかからないように */
   .key svg { position: relative; }
   .key .face { transition: transform .12s ease-out; }
   .key.down .face { transform: translateY(4.5px); transition-duration: .03s; }
@@ -198,6 +198,9 @@
   /* 一時停止・クリア・終わり */
   #panel { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(255 243 220 / .86); }
   #panel.clear { background: rgb(255 239 201 / .94); }
+  /* 「ちょうせん」の一時停止は、開始画面と同じ夕焼けの色。右上の音のボタンのふちも、一時停止のボタンとそろえる */
+  #panel.endless { background: rgb(255 217 194 / .88); }
+  #panel.endless:not([hidden]) ~ #sound { --road-edge: #A28CCB; }
   #card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 24px 12px; }
   /* 星は、文字やボタンの横のあいているところに置く。--x は真ん中からの px、--y は上からの % */
   #stars { position: absolute; inset: 0; pointer-events: none; }
@@ -747,14 +750,38 @@ function pointAt(points, stepSize, pos) {
   return [ax + (bx - ax) * (t - i), ay + (by - ay) * (t - i)];
 }
 
-// ボタンの並びと大きさ。横 1 列は 4 つまで。割り切れないときは、下の列を多くする。aspect は 1 つの横 ÷ 縦
-function buttonLayout(count, width, height, { aspect = 30 / 37, gap = 6, max = 210 } = {}) {
-  const rowCount = Math.ceil(count / 4);
-  const rows = Array.from({ length: rowCount }, (_, i) => Math.floor(count / rowCount) + (i >= rowCount - (count % rowCount) ? 1 : 0));
-  const byWidth = (width / Math.max(...rows) - gap) / aspect;
-  const byHeight = height / rowCount - gap;
-  const h = Math.max(0, Math.min(byWidth, byHeight, max));
-  return { rows, width: h * aspect, height: h };
+// ボタンの並びと大きさ。at は、それぞれの真ん中の場所。順番は、いつも左から一覧のとおり。
+// 4 つまでは横 1 列。5 つからは、1 つおきに上へずらして互い違いに寄せる。
+// 2 段に分けて並べると、1 つの高さが半分になり、横があいていても小さくなってしまうため
+function buttonLayout(count, width, height, { gap = 6, max = 210 } = {}) {
+  const W = 30, H = 37;             // 絵の横と縦。この中の数は、絵の座標で数える
+  if (count <= 4) {
+    const k = Math.max(0, Math.min((width / count - gap) / W, (height - gap) / H, max / H));
+    const keyWidth = Math.min(width / count, k * W * 1.35);
+    const at = Array.from({ length: count }, (_, i) => ({ x: width / 2 + (i - (count - 1) / 2) * keyWidth, y: height / 2 }));
+    return { at, width: k * W, height: k * H, keyWidth, keyHeight: height };
+  }
+  // ボタンは、丸を縦に 6.5 伸ばした形。隣とは、丸の真ん中どうしを 30 離す（すき間は 3 くらい）。
+  // 横は 27.5 まで離す。それより広げると、2 段に見えなくなる。横が足りない分は、縦に離す
+  const apart = (k) => {
+    const dx = Math.min(width / (count + 1) / k, 27.5);
+    return [dx * k, (6.5 + Math.sqrt(30 ** 2 - dx ** 2)) * k];
+  };
+  let k = 0;
+  for (let low = 0, high = Math.min(max / H, width / (count + 1) / 18), i = 0; i < 40; i++) {
+    const mid = (low + high) / 2;
+    if (mid * H + apart(mid)[1] + gap <= height) k = low = mid; else high = mid;
+  }
+  const [dx, dy] = apart(k);
+  const at = Array.from({ length: count }, (_, i) => ({ x: width / 2 + (i - (count - 1) / 2) * dx, y: height / 2 + (i % 2 ? -dy : dy) / 2 }));
+  return { at, width: k * W, height: k * H, keyWidth: Math.min(2 * dx, k * W * 1.35, 2 * at[0].x), keyHeight: Math.max(0, height - dy) };
+}
+
+// 押した場所から選ぶボタンの番号。横が keyWidth に入るもののうち、真ん中が一番近いもの。なければ -1
+function pickButton({ at, keyWidth }, x, y) {
+  const far = at.map((b) => (Math.abs(x - b.x) <= keyWidth / 2 ? Math.hypot(x - b.x, y - b.y) : Infinity));
+  const near = Math.min(...far);
+  return near === Infinity ? -1 : far.indexOf(near);
 }
 
 // 試すための ?shot=（飛ばすキャラの速さ）。おかしな値は無視する
@@ -915,6 +942,7 @@ for (let d = 0; d < roadLength + POINT_STEP; d += POINT_STEP) {
 let game;
 let cast = [];         // 今の 1 回分で使うキャラ
 let keys = [];         // そのボタン。cast と同じ順番
+let plan = null;       // ボタンの並び。layout() が決める
 let walkers = [];      // 列のキャラの要素。game.line と同じ順番
 let shotEls = [];      // 飛んでいるキャラの要素。game.shots と同じ順番
 let unit = 1;          // レーンの座標 1 つ分の px
@@ -1098,21 +1126,30 @@ function makeKey(c) {
     <circle class="halo" cy="1.500" r="16" fill="#FFE48A" stroke="#FFC23D" stroke-width="1.200"/>
     <circle class="ring" cy="2" r="16" fill="none" stroke="#6B4A33" stroke-width="1.200"/>
     <g class="body"><circle cy="4.500" r="13.200" fill="${c.base}"/><g class="face">${drawCharacter(c)}</g></g></svg>`;
-  let downAt = 0;
-  const release = () => setTimeout(() => key.classList.remove('down'), Math.max(0, 120 - (performance.now() - downAt)));
-  key.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    downAt = performance.now();
-    key.classList.add('down');
-    press(c.id);
-  });
-  for (const name of ['pointerup', 'pointercancel', 'pointerleave']) key.addEventListener(name, release);
-  // 指やマウスは pointerdown で受ける。ここはキーボードや読み上げからの操作だけ
+  // 指やマウスは、pad の pointerdown で受ける。ここはキーボードや読み上げからの操作だけ
   key.addEventListener('click', (e) => { if (e.detail === 0) press(c.id); });
   return key;
 }
 
+// 指やマウスは、ボタンの場所をまとめて受けて、近いボタンを選ぶ。互い違いに寄せると、押せる範囲の四角が重なるため
+const held = new Map(); // 押している指 → ボタンを戻す関数
+const release = (e) => { held.get(e.pointerId)?.(); held.delete(e.pointerId); };
+pad.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !plan) return;
+  const box = pad.getBoundingClientRect();
+  const i = pickButton(plan, e.clientX - box.left, e.clientY - box.top);
+  if (i < 0) return;
+  const key = keys[i], downAt = performance.now();
+  release(e);
+  key.classList.add('down');
+  held.set(e.pointerId, () => setTimeout(() => key.classList.remove('down'), Math.max(0, 120 - (performance.now() - downAt))));
+  press(cast[i].id);
+});
+for (const name of ['pointerup', 'pointercancel', 'pointerleave']) pad.addEventListener(name, release);
+
 // --- 画面の大きさ ---
+// ボタンが互い違いになるとき、ボタンの場所を高くする割合。その分、レーンが少し小さくなる。1 にすると、レーンの大きさはほかの遊び方と同じ
+const PAD_ROOM = 1.17;
 function layout() {
   const style = getComputedStyle(app);
   const width = app.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -1122,27 +1159,23 @@ function layout() {
   if (side) {
     unit = Math.min((height - 16) / 330, (width * 0.55) / 258);
   } else {
-    const padMin = Math.max(116, Math.min(height * 0.23, 230));
+    const padMin = Math.max(116, Math.min(height * 0.23, 230)) * (cast.length > 4 ? PAD_ROOM : 1);
     unit = Math.min((Math.min(width, 640) - 16) / 258, (height - 56 - padMin) / 330);
   }
   unit = Math.max(0.3, unit);
   app.style.setProperty('--u', `${unit}px`);
 
-  const size = buttonLayout(cast.length, pad.clientWidth, pad.clientHeight);
-  let i = 0;
-  pad.replaceChildren(...size.rows.map((n) => {
-    const row = document.createElement('div');
-    row.className = 'row';
-    row.append(...keys.slice(i, i += n));
-    return row;
-  }));
-  for (const key of keys) {
+  plan = buttonLayout(cast.length, pad.clientWidth, pad.clientHeight);
+  keys.forEach((key, i) => {
     const svg = key.firstElementChild;
-    svg.style.width = `${size.width}px`;
-    svg.style.height = `${size.height}px`;
+    svg.style.width = `${plan.width}px`;
+    svg.style.height = `${plan.height}px`;
     // 絵のまわりも押せるようにする。離れすぎないように、広い画面では絵の 1.35 倍まで
-    key.style.width = `${Math.min(pad.clientWidth / Math.max(...size.rows), size.width * 1.35)}px`;
-  }
+    key.style.width = `${plan.keyWidth}px`;
+    key.style.height = `${plan.keyHeight}px`;
+    key.style.left = `${plan.at[i].x - plan.keyWidth / 2}px`;
+    key.style.top = `${plan.at[i].y - plan.keyHeight / 2}px`;
+  });
   draw();
 }
 
@@ -1159,6 +1192,7 @@ function showResult() {
 function openPanel(kind) {
   if (kind === 'clear') sound('clear');
   panel.className = kind;
+  panel.classList.toggle('endless', kind === 'pause' && settings.mode === 'endless');
   for (const id of ['title', 'stars']) $(id).hidden = kind !== 'clear';
   $('result').hidden = kind !== 'clear' || !result;
   $('resume').hidden = kind !== 'pause';
@@ -1192,6 +1226,7 @@ function newGame() {
   cast = castOf(settings);
   gameBox.classList.toggle('endless', settings.mode === 'endless');
   keys = cast.map(makeKey);
+  pad.replaceChildren(...keys);
   $('faces').innerHTML = cast.map((c) => picture(c, FACE_BOX)).join('');
   walkersBox.replaceChildren();
   shotEls = [];
