@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const source = html.match(/<script id="rules">([\s\S]*?)<\/script>/)[1];
-const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout } =
-  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout };`)();
+const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout } =
+  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout };`)();
 
 const LENGTH = 862;
 const FRAME = 1 / 60;
@@ -27,6 +27,9 @@ function seeded(seed) {
 // speed だけを渡しても、その速さの続けて飛ばせる数になる
 const levelOf = (speed) => Object.keys(RULES.speeds).find((level) => RULES.speeds[level] === speed);
 const newGame = (more = {}) => createGame({ ids: IDS, length: LENGTH, random: seeded(1), level: levelOf(more.speed), ...more });
+const countingSixty = (more = {}) => createSixty({ ids: IDS, length: LENGTH, random: seeded(1), ...more });
+// 3・2・1 と数え終わって、時間を計り始めたところ
+const newSixty = (more) => { const game = countingSixty(more); while (game.phase === 'ready') step(game, FRAME); return game; };
 
 // 条件に合う出来事が起きるまで進める
 function runUntil(game, type, limit = 60) {
@@ -51,7 +54,10 @@ function play(game, { think, pick }) {
       fired.push(t);
       wait = think;
     }
-    for (const e of step(game, FRAME)) if (e.type === 'hit' || e.type === 'miss') flights.push(t - fired.shift());
+    for (const e of step(game, FRAME)) {
+      if (e.type === 'hit' || e.type === 'miss') flights.push(t - fired.shift());
+      if (e.type === 'sweep') fired.splice(e.at, 1);
+    }
   }
   return { phase: game.phase, seconds: t, left: game.line.length, flights };
 }
@@ -107,15 +113,16 @@ test('最初の 1 回を押すまでは、つぼの手前で待つ', () => {
 });
 
 test('どこで消しても、流れが急に速くならない', () => {
-  for (const speed of Object.values(RULES.speeds)) {
+  for (const make of [...Object.values(RULES.speeds).map((speed) => () => newGame({ speed })), newSixty]) {
     for (let head = 40; head < LENGTH - RULES.goal; head += 5) {
-      const game = newGame({ speed });
+      const game = make();
       game.started = true;
       game.head = head;
       const before = flowSpeed(game);
       game.line.shift();
+      game.hits += 1;
       game.head -= RULES.spacing;
-      assert.ok(flowSpeed(game) / before < 1.25, `速さ ${speed}、先頭 ${head}`);
+      assert.ok(flowSpeed(game) / before < 1.25, `速さ ${game.speed}、先頭 ${head}`);
     }
   }
 });
@@ -219,23 +226,53 @@ test('音楽: 16 小節がハ長調の音だけでできていて、くり返し
   for (const { at } of tones) assert.ok(tones.filter((t) => t.at <= at && at < t.at + t.length).reduce((sum, t) => sum + t.volume, 0) < 0.25);
 });
 
-test('続けて 3 匹まで飛ばせて、先頭から順に当たる', () => {
+test('続けて 6 匹まで、間を置かずに飛ばせて、重ならずに出て、先頭から順に当たる', () => {
   const game = newGame();
   game.head = 400;
-  const order = game.line.slice(0, 3);
-  const wait = () => { for (let t = 0; t < RULES.gap + FRAME; t += FRAME) assert.deepEqual(step(game, FRAME), []); };
-  assert.ok(fire(game, order[0]));
-  assert.equal(fire(game, order[1]), false, '間を置かないと飛ばせない');
-  wait();
-  assert.ok(fire(game, order[1]));
-  wait();
-  assert.ok(fire(game, order[2]));
-  wait();
-  assert.equal(fire(game, game.line[3]), false, '4 匹目は飛ばせない');
+  const order = game.line.slice(0, 6);
+  for (const id of order) assert.ok(fire(game, id));
+  assert.equal(fire(game, game.line[6]), false, '7 匹目は飛ばせない');
+  game.shots.forEach((shot, i) => assert.equal(shot.pos, LENGTH + i * RULES.spacing));
   const hits = [];
-  for (let t = 0; t < 3; t += FRAME) hits.push(...step(game, FRAME));
+  for (let s = 0; s < 3; s += FRAME) hits.push(...step(game, FRAME));
   assert.deepEqual(hits.map((e) => [e.type, e.id]), order.map((id) => ['hit', id]));
-  assert.equal(game.line.length, 27);
+  assert.equal(game.line.length, 24);
+});
+
+test('見えているキャラの色を、人の速さで続けて押したら、1 回も捨てられない', () => {
+  for (const make of [newSixty, () => newGame({ level: 'normal' }), () => newGame({ level: 'fast' })]) for (let seed = 0; seed < 20; seed++) {
+    const random = seeded(seed);
+    const game = make();
+    let wait = 1;
+    let last = null;
+    while (game.phase === 'play' && !timeUp(game)) {
+      const next = right(game);
+      const seen = next && game.head - game.shots.length * RULES.spacing > 18; // 入り口の外に出ているか
+      if ((wait -= FRAME) <= 0 && seen) {
+        assert.ok(fire(game, next), `${game.time.toFixed(1)} 秒、飛んでいる数 ${game.shots.length}`);
+        last = next;
+        wait = right(game) === last ? 0.14 + random() * 0.05 : 0.22 + random() * 0.3; // 同じ色が続くときは、素早く 2 度押しする
+      }
+      step(game, FRAME);
+    }
+  }
+});
+
+test('1 匹まちがえたら、もう当たらない後ろのキャラも一緒に弾かれ、すぐ押し直した正しい色は残る', () => {
+  const set = (ids) => { const game = newGame(); game.head = 400; game.line.splice(0, 4, 'frog', 'chick', 'octopus', 'frog'); ids.forEach((id) => assert.ok(fire(game, id))); return game; };
+  // 先頭だけ押しまちがえて、次の 2 匹の分をそのまま押した
+  const slip = set(['octopus', 'chick', 'octopus']);
+  step(slip, 0.2);
+  while (slip.shots.length === 3) step(slip, FRAME);
+  assert.deepEqual([slip.shots.length, slip.line.length], [0, 30]);
+  // まちがえたあと、すぐ先頭から押し直した
+  const fixed = set(['chick', 'frog', 'octopus', 'chick']);
+  const events = [];
+  while (fixed.line.length === 30) events.push(...step(fixed, FRAME).map((e) => [e.type, e.id, e.at]));
+  assert.deepEqual(events, [['miss', 'chick', undefined], ['sweep', 'octopus', 1], ['hit', 'frog', undefined]]);
+  assert.deepEqual(fixed.shots.map((s) => s.id), ['chick']);
+  runUntil(fixed, 'hit');
+  assert.equal(fixed.line.length, 28);
 });
 
 test('「ゆっくり」は 1 匹ずつ。飛んでいる間に何度押しても、余分に飛ばず、弾かれない', () => {
@@ -257,7 +294,6 @@ test('「ゆっくり」は 1 匹ずつ。飛んでいる間に何度押して�
 test('まだ入り口から出てきていないキャラの分は、飛ばせない', () => {
   const game = newGame();
   assert.ok(fire(game, right(game)));
-  game.gap = 0;
   assert.equal(fire(game, right(game)), false);
   game.head = RULES.spacing;
   assert.ok(fire(game, right(game)));
@@ -267,7 +303,6 @@ test('残りの数より多くは飛ばせない', () => {
   const game = newGame({ count: 1 });
   game.head = 400;
   assert.ok(fire(game, right(game)));
-  game.gap = 0;
   assert.equal(fire(game, IDS[0]), false);
 });
 
@@ -384,10 +419,10 @@ test('飛んでいる時間は、目で追えて、待たせすぎない', () =>
   }
 });
 
-test('でたらめに連打するより、色を見て押すほうが早く終わる', () => {
+test('でたらめに連打するより、色を見て 0.5 秒ごとに押すほうが早く終わる', () => {
   for (const speed of Object.values(RULES.speeds)) for (const kinds of CHOICES.kinds) {
     const ids = CHARACTERS.slice(0, kinds).map((c) => c.id);
-    const look = play(newGame({ ids, speed }), { think: 1, pick: right });
+    const look = play(newGame({ ids, speed }), { think: speed === RULES.speeds.slow ? 1 : 0.5, pick: right });
     assert.equal(look.phase, 'clear');
     const mash = Array.from({ length: 20 }, (_, i) => {
       const random = seeded(i + 1);
@@ -415,29 +450,195 @@ test('時間: 始まってから、消し終わるか終わりになるまでを
 });
 
 test('記録: 「ゆっくり」は、時間も記録も出さない', () => {
-  assert.deepEqual(RULES.timed, { slow: false, normal: true, fast: true });
+  assert.deepEqual(CHOICES.speed.map((speed) => hasRecord({ mode: 'thirty', speed })), [false, true, true]);
+  assert.ok(CHOICES.speed.every((speed) => hasRecord({ mode: 'sixty', speed })), '「60びょう」は速さを選ばないので、前に選んだ速さによらず出す');
 });
 
-test('記録: 速さと色の数の組み合わせごとに分かれる', () => {
-  const keys = CHOICES.speed.flatMap((speed) => CHOICES.kinds.map((kinds) => recordKey({ speed, kinds, sound: 'on' })));
-  assert.equal(new Set(keys).size, 9);
-  assert.equal(recordKey({ speed: 'slow', kinds: 2, sound: 'on' }), recordKey({ speed: 'slow', kinds: 2, sound: 'off' }));
+test('記録: 遊び方・速さ・色の数の組み合わせごとに分かれる。「60びょう」は速さで分けない', () => {
+  const keys = (mode) => new Set(CHOICES.speed.flatMap((speed) => CHOICES.kinds.map((kinds) => recordKey({ mode, speed, kinds }))));
+  assert.equal(keys('thirty').size, 9);
+  assert.equal(keys('sixty').size, 3);
+  assert.equal(new Set([...keys('thirty'), ...keys('sixty')]).size, 12);
+  assert.equal(recordKey({ ...DEFAULTS, sound: 'off' }), '30-normal-3', '公開したあとに変えると、前の記録が消えたように見える');
 });
 
-test('記録: 短くなったときだけ新しくなり、画面に出る 0.1 秒の単位で比べる', () => {
-  const first = addRecord({ other: 9 }, 'a', 30.26);
-  assert.deepEqual(first, { time: 30.3, isNew: true, best: 30.3, records: { other: 9, a: 30.3 } });
+test('記録: 「30ぴき」は短くなったときだけ新しくなり、画面に出る 0.1 秒の単位で比べる', () => {
+  const score = (time) => scoreOf({ ...newGame(), time });
+  const first = addRecord({ other: 9 }, 'a', score(30.26));
+  assert.deepEqual(first, { score: 30.3, isNew: true, best: 30.3, records: { other: 9, a: 30.3 } });
   for (const seconds of [30.26, 30.34, 45]) {
-    const again = addRecord(first.records, 'a', seconds);
+    const again = addRecord(first.records, 'a', score(seconds));
     assert.deepEqual([again.isNew, again.best, again.records], [false, 30.3, first.records]);
   }
-  assert.deepEqual(addRecord(first.records, 'a', 30.2).records, { other: 9, a: 30.2 });
+  assert.deepEqual(addRecord(first.records, 'a', score(30.2)).records, { other: 9, a: 30.2 });
+});
+
+test('記録: 「60びょう」は、消した数が増えたときだけ新しくなる', () => {
+  const more = { more: true };
+  const first = addRecord({ other: 9 }, 'a', scoreOf({ ...newSixty(), hits: 40, time: 60.5 }), more);
+  assert.deepEqual(first, { score: 40, isNew: true, best: 40, records: { other: 9, a: 40 } });
+  for (const hits of [40, 39, 1]) assert.deepEqual(addRecord(first.records, 'a', hits, more), { score: hits, isNew: false, best: 40, records: first.records });
+  assert.deepEqual(addRecord(first.records, 'a', 41, more).records, { other: 9, a: 41 });
+});
+
+test('記録: 数え方の言葉が、数に合う', () => {
+  const say = (n) => scoreText('sixty', n).join('');
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 23, 47, 100, 116].map(say), ['1ぴき', '2ひき', '3びき', '4ひき', '5ひき', '6ぴき', '7ひき', '8ぴき', '9ひき', '10ぴき', '23びき', '47ひき', '100ぴき', '116ぴき']);
+  assert.equal(scoreText('thirty', 30).join(''), '30.0びょう');
 });
 
 test('記録: 保存した値がこわれていても、使えるものだけを残す', () => {
   for (const broken of [null, undefined, 5, true, []]) assert.deepEqual(cleanRecords(broken), {});
   assert.deepEqual(cleanRecords({ a: 12.3, b: '12', c: null, d: -1, e: 0, f: { g: 1 } }), { a: 12.3 });
   assert.deepEqual(cleanRecords('abc'), {});
+});
+
+test('「60びょう」: 60 秒で終わり、その間は列が途切れない。同じ色は 3 つまで', () => {
+  for (const think of [0, 0.5, 1, 3]) {
+    const game = newSixty();
+    const seen = [...game.line];
+    let wait = think;
+    let t = 0;
+    for (; game.phase === 'play' && t < 100; t += FRAME) {
+      if ((wait -= FRAME) <= 0 && fire(game, right(game))) wait = think;
+      const before = game.hits;
+      step(game, FRAME);
+      if (game.hits > before) seen.push(...game.line.slice(before - game.hits));
+      assert.equal(game.line.length, RULES.sixty.ahead);
+      assert.ok(game.head - (game.line.length - 1) * RULES.spacing < 0, '列の後ろが、入り口の中に隠れている');
+    }
+    assert.equal(game.phase, 'clear');
+    assert.ok(t >= 60 && t < 62, `${t} 秒`);
+    assert.equal(seen.length, game.hits + RULES.sixty.ahead);
+    for (let i = 3; i < seen.length; i++) assert.ok(new Set(seen.slice(i - 3, i + 1)).size > 1);
+  }
+});
+
+test('「60びょう」: 速く消すほど流れが速くなり、下限と上限の間に収まる。手を止めると、下限に戻る', () => {
+  const { speed: slowest, top } = RULES.sixty;
+  const paceOf = (think) => {
+    const game = newSixty();
+    const seen = [];
+    let wait = think;
+    while (game.time < 40) {
+      if ((wait -= FRAME) <= 0 && fire(game, right(game))) wait = think;
+      const before = game.speed;
+      step(game, FRAME);
+      assert.ok(game.speed >= slowest - 0.001 && game.speed <= top + 0.001, `流れ ${game.speed}`);
+      assert.ok(Math.abs(game.speed - before) < 3, `1 コマで ${before} から ${game.speed} に変わった`);
+      if (game.time > 15) seen.push(game.speed);
+    }
+    return { game, average: seen.reduce((a, b) => a + b, 0) / seen.length };
+  };
+  const [quick, normal, slow] = [0.2, 0.6, 2].map(paceOf);
+  assert.ok(quick.average > normal.average * 1.3 && normal.average > slow.average * 1.3, [quick, normal, slow].map((r) => r.average.toFixed(0)).join('、'));
+  quick.game.shots = [];
+  for (let s = 0; s < 8; s += FRAME) step(quick.game, FRAME);
+  assert.ok(quick.game.speed < slowest + 2, `止めたあと ${quick.game.speed}`);
+});
+
+test('「60びょう」: ふつうに速く押す人の先頭は、入り口に張り付かず、つぼにも着かない', () => {
+  for (const think of [0.45, 0.7, 1]) {
+    const game = newSixty();
+    const heads = [];
+    let wait = think;
+    while (game.phase === 'play') {
+      if ((wait -= FRAME) <= 0 && fire(game, right(game))) wait = think;
+      assert.ok(!step(game, FRAME).some((e) => e.type === 'push'));
+      if (game.time > 12) heads.push(game.head / LENGTH);
+    }
+    const average = heads.reduce((a, b) => a + b, 0) / heads.length;
+    assert.ok(average > 0.25 && average < 0.6, `${think} 秒ごと: 道の ${(average * 100).toFixed(0)}%`);
+  }
+});
+
+test('「60びょう」: 弾かれると、流れの勢いが落ちる', () => {
+  const game = newSixty();
+  let wait = 0.3;
+  while (game.time < 15) { if ((wait -= FRAME) <= 0 && fire(game, right(game))) wait = 0.3; step(game, FRAME); }
+  game.shots = [];
+  const before = game.tempo;
+  fire(game, IDS.find((id) => id !== game.line[0]));
+  runUntil(game, 'miss');
+  assert.ok(game.tempo < before * RULES.pace.slip);
+});
+
+test('「60びょう」: 3・2・1 と数える間に 10 匹が並び、その間は時間が減らない', () => {
+  const game = countingSixty();
+  const seen = [];
+  let t = 0;
+  let before = 0;
+  for (; game.phase === 'ready'; t += FRAME) {
+    seen.push(...step(game, FRAME).map((e) => [e.type, e.left, Math.round(t)]));
+    assert.ok(game.head >= before && game.head - before <= RULES.sixty.run * FRAME + 0.001, '戻ったり、跳んだりしない');
+    before = game.head;
+  }
+  assert.deepEqual(seen, [['count', 3, 0], ['count', 2, 1], ['count', 1, 2], ['start', undefined, 3]]);
+  assert.ok(Math.abs(t - 3) < 0.05, `${t} 秒`);
+  assert.equal(game.time, 0);
+  assert.ok(game.head - 9 * RULES.spacing > RULES.spacing * 0.3 && game.head - 10 * RULES.spacing < RULES.spacing * 0.6, `先頭 ${game.head}`);
+  const { head } = game;
+  step(game, FRAME);
+  assert.ok(game.time > 0 && game.head - head < 2 * RULES.sixty.speed * FRAME, '始まっても、急に流れない');
+});
+
+test('「60びょう」: 数えている間は飛ばせない。「どん！」の少し前に押した分は、始まってから当たる', () => {
+  const game = countingSixty();
+  while (game.ready > RULES.sixty.early + FRAME) { assert.equal(fire(game, right(game)), false); step(game, FRAME); }
+  while (game.ready > RULES.sixty.early) step(game, FRAME);
+  assert.equal(game.phase, 'ready');
+  assert.ok(fire(game, right(game)));
+  const { seen } = runUntil(game, 'hit');
+  assert.deepEqual(seen.map((e) => e.type), ['start', 'hit']);
+  assert.ok(game.time > 0 && game.hits === 1);
+});
+
+test('「30ぴき」は、数えずにすぐ始まる', () => {
+  for (const level of CHOICES.speed) assert.equal(newGame({ level }).phase, 'play');
+});
+
+test('「60びょう」: つぼまで来ると 5 匹ぶん押し戻され、止まらずに続く', () => {
+  const game = newSixty();
+  game.started = true;
+  runUntil(game, 'push');
+  const top = game.head;
+  assert.ok(game.guide, '次に押すボタンを光らせる');
+  let low = top;
+  let t = 0;
+  for (; game.push > 0; t += FRAME) { step(game, FRAME); low = Math.min(low, game.head); }
+  assert.ok(Math.abs(top - low - 5 * RULES.spacing) < 2, `${top - low}`);
+  assert.ok(t < 2.2, `${t} 秒`);
+  for (let i = 0; i < 30; i++) step(game, FRAME);
+  assert.ok(game.head > low + 8, '押されるのを待たずに、また流れる');
+  assert.equal(runUntil(game, 'clear').seen.some((e) => e.type === 'over'), false);
+});
+
+test('「60びょう」: 時間が来たら飛ばせない。飛んでいる途中のキャラは、当たるまで待って数える', () => {
+  const game = newSixty();
+  while (game.time < 5) step(game, FRAME);
+  game.time = 59.99;
+  assert.ok(fire(game, right(game)));
+  step(game, FRAME);
+  assert.ok(timeUp(game) && game.phase === 'play');
+  assert.equal(fire(game, right(game)), false);
+  assert.deepEqual(runUntil(game, 'clear', 2).seen.map((e) => e.type), ['hit', 'clear']);
+  assert.equal(scoreOf(game), 1);
+});
+
+test('「60びょう」: 何も押さなくても、60 秒で終わる', () => {
+  const game = newSixty();
+  const { seconds } = runUntil(game, 'clear', 61);
+  assert.ok(Math.abs(seconds - 60) < 0.1);
+  assert.equal(scoreOf(game), 0);
+});
+
+test('「60びょう」: 早く押すほど多く消せて、でたらめな連打より、色を見て 0.7 秒ごとに押すほうが多い', () => {
+  const hits = (think, pick) => { const game = newSixty(); play(game, { think, pick }); return game.hits; };
+  const [quick, normal, slow, child] = [0.35, 0.7, 1, 2].map((think) => hits(think, right));
+  assert.ok(quick > normal && normal > slow && slow > child, [quick, normal, slow, child].join('、'));
+  const random = seeded(5);
+  const mash = hits(0, () => IDS[Math.floor(random() * IDS.length)]);
+  assert.ok(normal > mash * 1.1, `連打 ${mash}、0.7 秒 ${normal}`);
 });
 
 test('pointAt: 区切りの間をつなぎ、両端からはみ出さない', () => {
@@ -470,8 +671,8 @@ test('選べるもの: はじめの設定が選択肢の中にあり、色の数
 test('mergeSettings: あとのものを優先し、おかしな値は無視する', () => {
   assert.deepEqual(mergeSettings(), DEFAULTS);
   assert.deepEqual(mergeSettings(null, {}), DEFAULTS);
-  assert.deepEqual(mergeSettings({ speed: 'slow', kinds: 2, count: 10, sound: 'off' }), { speed: 'slow', kinds: 2, sound: 'off' }); // 前に保存した count は使わない
-  assert.deepEqual(mergeSettings({ speed: 'slow', kinds: 2 }, { kinds: '4' }), { speed: 'slow', kinds: 4, sound: DEFAULTS.sound });
+  assert.deepEqual(mergeSettings({ speed: 'slow', kinds: 2, count: 10, sound: 'off' }), { mode: 'thirty', speed: 'slow', kinds: 2, sound: 'off' }); // 前に保存した count は使わない。mode がなければ「30ぴき」
+  assert.deepEqual(mergeSettings({ speed: 'slow', kinds: 2 }, { kinds: '4', mode: 'sixty' }), { mode: 'sixty', speed: 'slow', kinds: 4, sound: DEFAULTS.sound });
   assert.deepEqual(mergeSettings({ speed: 'toString', kinds: 99, sound: 'loud' }), DEFAULTS);
   for (const broken of ['slow', 3, [], true]) assert.deepEqual(mergeSettings(broken), DEFAULTS);
 });

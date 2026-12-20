@@ -74,6 +74,8 @@
   #play:focus-visible { outline: 4px solid var(--brown); outline-offset: 4px; }
   #choices { position: relative; width: min(100%, 440px); display: grid; gap: clamp(8px, 1.6vh, 14px); }
   .choice { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  /* 「60びょう」は速さを選ばない。ほかの行が動かないように、場所は残す */
+  #choices[data-mode="sixty"] .choice[data-key="speed"] { visibility: hidden; }
   .chip { position: relative; cursor: pointer; }
   .chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
   .chip span {
@@ -108,6 +110,7 @@
   #meter { flex: 1; height: 20px; padding: 3px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1.5px var(--road-edge); }
   #meter i { display: block; width: 100%; min-width: 14px; height: 100%; border-radius: 7px; background: #FFAE66; transition: width .25s ease-out; }
   #meter.empty i { min-width: 0; }
+  #meter.time i { min-width: 0; transition: none; }
   #pause { flex: none; width: 48px; height: 48px; display: grid; place-items: center; }
   #pause span { width: 36px; height: 36px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px var(--road-edge); display: grid; place-items: center; }
 
@@ -133,6 +136,15 @@
   #pot { transform-box: fill-box; transform-origin: 50% 100%; }
   #pot.puff { animation: puff .25s ease-out; }
   #pot.boing { animation: boing .55s ease-out; }
+  /* 「60びょう」の始まりの、3・2・1・どん！。並んだキャラに重ならないように、道の下のほうに出す */
+  #count {
+    position: absolute; left: 50%; top: 63%; width: calc(var(--u) * 96); height: calc(var(--u) * 96); margin: calc(var(--u) * -48) 0 0 calc(var(--u) * -48);
+    display: grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: 0 0 0 calc(var(--u) * 4) var(--orange);
+    color: var(--orange-text); font-size: calc(var(--u) * 60); font-weight: 700; line-height: 1; white-space: nowrap; pointer-events: none;
+  }
+  #count.go { background: var(--orange); font-size: calc(var(--u) * 30); }
+  #count.tick { animation: tick .3s ease-out; }
+  @keyframes tick { from { transform: scale(.7); } 60% { transform: scale(1.08); } to { transform: none; } }
   @keyframes pop { 40% { transform: scale(1.35); opacity: 1; } to { transform: scale(.5); opacity: 0; } }
   @keyframes shake { 20% { transform: translateX(-9%); } 45% { transform: translateX(9%); } 70% { transform: translateX(-5%); } }
   /* ぶつかって跳ね上がり、目を回しながら落ちていく。--side は飛ぶ向き（右が 1、左が -1） */
@@ -181,8 +193,8 @@
   .faces svg:nth-child(2n) { animation-delay: -.35s; }
   #buttons { display: flex; flex-direction: column; align-items: center; gap: inherit; }
   #result { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; white-space: nowrap; }
-  #time { font-size: 22px; font-weight: 700; line-height: 1; }
-  #time b { margin-right: 4px; font-size: 46px; font-variant-numeric: tabular-nums; }
+  #score { font-size: 22px; font-weight: 700; line-height: 1; }
+  #score b { margin-right: 4px; font-size: 46px; font-variant-numeric: tabular-nums; }
   #best { padding: 5px 16px; border-radius: 20px; font-size: 18px; line-height: 1.3; }
   #best.new { background: #FFD84D; font-weight: 700; }
   .pill { position: relative; min-width: 210px; padding: 16px 28px; border-radius: 40px; font-size: 24px; font-weight: 700; background: #fff; box-shadow: 0 5px 0 var(--road-edge); }
@@ -195,10 +207,10 @@
   @media (max-height: 480px) { #card { gap: 13px; padding: 12px; } #title { font-size: 34px; } #card .faces svg { --size: 54px; } .pill { padding: 10px 24px; font-size: 20px; } .pill.small { padding: 8px 26px; font-size: 17px; } }
 
   /* スマホを横にしたとき。クリアの画面は、時間の分だけ背が高くなるので、横に並べる */
-  @media (max-height: 360px) { #stars { --spread: 1.6; } .clear #buttons, .clear #result { flex-direction: row; gap: 14px; } #time b { font-size: 36px; } .clear .pill { min-width: 0; } }
+  @media (max-height: 360px) { #stars { --spread: 1.6; } .clear #buttons, .clear #result { flex-direction: row; gap: 14px; } #score b { font-size: 36px; } .clear .pill { min-width: 0; } }
 
   @media (prefers-reduced-motion: reduce) {
-    .key.hint .halo, .key.hint .body, #home .faces svg, .clear .faces svg, #pot.puff, #pot.boing { animation: none; }
+    .key.hint .halo, .key.hint .body, #home .faces svg, .clear .faces svg, #pot.puff, #pot.boing, #count.tick { animation: none; }
     .walker.dizzy svg { animation-name: fade; }
   }
 
@@ -241,6 +253,7 @@
         <path d="M209 62 V30 A22 22 0 0 1 253 30 V62 Z" fill="#C98F5A"/><path d="M216 62 V33 A15 15 0 0 1 246 33 V62 Z" fill="#7A5238"/>
         <g id="pot"><path d="M107 296 H151 L146 318 A6 6 0 0 1 140 323 H118 A6 6 0 0 1 112 318 Z" fill="#B37A4C"/><rect x="102" y="289" width="54" height="11" rx="5" fill="#D39B66"/></g>
       </svg>
+      <div id="count" aria-hidden="true" hidden></div>
     </div>
 
     <div id="pad"></div>
@@ -259,7 +272,7 @@
       <div id="stars" aria-hidden="true"></div>
       <div id="title">やったね！</div>
       <div id="faces" class="faces" aria-hidden="true"></div>
-      <div id="result"><div id="time"><b></b>びょう</div><div id="best"></div></div>
+      <div id="result"><div id="score"><b></b><span></span></div><div id="best"></div></div>
       <div id="buttons">
         <button id="resume" class="pill main" type="button"><svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><path d="M3 3 L17 11 L3 19 Z" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>つづける</button>
         <button id="again" class="pill" type="button">もういっかい</button>
@@ -334,7 +347,7 @@ const CHARACTERS = [
 
 // 道のりの単位は、レーンの座標（横 258 × 縦 330）と同じ
 const RULES = {
-  count: 30,          // 1 回の個数
+  count: 30,          // 「30ぴき」の、1 回の個数
   speeds: { slow: 12, normal: 20, fast: 30 }, // 1 秒に流れる道のり
   spacing: 29,        // 列の間隔
   maxRun: 3,          // 同じ色が続く数の上限
@@ -346,14 +359,36 @@ const RULES = {
   shotSpeed: 480,     // 飛ばしたキャラが 1 秒に進む道のり。子どもが目で追える速さにする
   // 続けて飛ばせる数。まだ当たっていないキャラが、これだけいる間は飛ばせない。
   // slow は 1〜2 歳くらいの子にも向けたもの。何度も押してしまっても、余分に飛んで弾かれないようにする
-  maxShots: { slow: 1, normal: 3, fast: 3 },
+  // ほかは、見えているキャラの分を押して、反応しないことがないように、ふつうに押して届かない数にする
+  maxShots: { slow: 1, normal: 6, fast: 6 },
   // つぼまで来たとき、始まりに待つところ（wait）まで押し戻し、次に押されるまで待つか。しないなら終わり。
   // slow は、どんな押し方でも終わりにせず、ゆっくり考えられるようにする
   pushBack: { slow: true, normal: false, fast: false },
   // かかった時間と一番よい記録を出すか。slow は「やったね！」だけにする
   timed: { slow: false, normal: true, fast: true },
-  gap: 0.2,           // 飛ばしてから、次を飛ばせるまでの秒数
-  daze: 0.5,          // 違う色で弾かれたあと、次を飛ばせるまでの秒数。短いと、でたらめな連打が得になる
+  // 「60びょう」の決まり。この秒数の間、キャラが途切れずに出てくる。速さは選ばず、つぼまで来ても終わりにしない
+  sixty: {
+    limit: 60,
+    speed: 20,        // 流れる速さの下限
+    top: 100,         // 上限。速く消すほど、ここまで速くなる（setPace）
+    maxShots: 8,      // 列が前に出てくる分、「30ぴき」より多くする
+    back: 5,          // つぼまで来たとき、この数だけ押し戻して、止めずに続ける
+    ahead: 32,        // 列に並べておく数。道に入りきる数（30）より多くする
+    // 始まりに数える秒数（3・2・1）。その間に、lined 匹が 1 秒に run の速さで出てきて並ぶ。時間はまだ減らない
+    ready: 3,
+    lined: 10,
+    run: 130,
+    early: 0.25,      // 数え終わるこれだけ前から押せる。「どん！」に合わせて少し早く押しても、反応するようにする
+  },
+  // 消す速さに合わせて流れを変えるとき
+  pace: {
+    memory: 2.5,      // 最近のおよそ何秒で、消す速さを測るか
+    aim: 0.5,         // 先頭を、道のこのあたり（割合）に保つ
+    lean: 0.6,        // 先頭がそこから離れているとき、消す速さよりどれだけ速く（遅く）流すか
+    slip: 0.6,        // 弾かれたら、消す速さをこの割合に落とす。でたらめな連打で流れが速くならないようにする
+    smooth: 0.6,      // 速さが変わりきるまでのおよその秒数。消した瞬間に加速して見えないようにする
+  },
+  daze: 0.3,          // 違う色で弾かれたあと、次を飛ばせるまでの秒数。弾かれたのに気づいて押し直すまでより短くし、反応しないと感じさせない
   bump: 0.7,          // その間、列の流れる速さをこの割合に落とす。小さくすると、わざとぶつけて粘れてしまう
   bumpBack: 0.15,     // 終わりのこの秒数で元の速さに戻し、次を飛ばせるときには戻りきる
   sinkSpeed: 60,      // 終わったとき、先頭がつぼに入る速さ
@@ -361,11 +396,12 @@ const RULES = {
 
 // 開始画面で選べるもの。保存した値や URL の値も、ここにあるものだけを使う
 const CHOICES = {
+  mode: ['thirty', 'sixty'],
   speed: Object.keys(RULES.speeds),
   kinds: CHARACTERS.slice(1).map((_, i) => i + 2), // 2 から、一覧にある数まで
   sound: ['on', 'off'],
 };
-const DEFAULTS = { speed: 'normal', kinds: 3, sound: 'on' };
+const DEFAULTS = { mode: 'thirty', speed: 'normal', kinds: 3, sound: 'on' };
 
 // キャラの絵の中身。dizzy なら、目を ✕ にする。目は左右対称で、eye の cross は ✕ の大きさ
 function drawCharacter({ art, eye: { x, y, r, cross } }, dizzy = false) {
@@ -403,6 +439,12 @@ const SOUNDS = {
     { at: 0.39, from: 1046.5, to: 1046.5, length: 0.9, volume: 0.22, wave: 'triangle' },
     { at: 0.39, from: 659.25, to: 659.25, length: 0.9, volume: 0.12, wave: 'triangle' },
     { at: 0.39, from: 783.99, to: 783.99, length: 0.9, volume: 0.12, wave: 'triangle' },
+  ],
+  // 始まりの「3・2・1」と「どん！」
+  count: () => [{ at: 0, from: 523.25, to: 523.25, length: 0.18, volume: 0.22, wave: 'triangle' }],
+  start: () => [
+    { at: 0, from: 1046.5, to: 1046.5, length: 0.5, volume: 0.22, wave: 'triangle' },
+    { at: 0, from: 783.99, to: 783.99, length: 0.5, volume: 0.14, wave: 'triangle' },
   ],
   // つぼに入る「ぽちゃん」
   over: () => [
@@ -463,8 +505,8 @@ function mergeSettings(...sources) {
   return settings;
 }
 
-function makeLine(ids, count, random = Math.random, maxRun = RULES.maxRun) {
-  const line = [];
+// line の続きを、count 匹になるまで足す
+function makeLine(ids, count, random = Math.random, maxRun = RULES.maxRun, line = []) {
   while (line.length < count) {
     const tail = line.slice(-maxRun);
     const full = tail.length === maxRun && tail.every((id) => id === tail[0]);
@@ -475,24 +517,62 @@ function makeLine(ids, count, random = Math.random, maxRun = RULES.maxRun) {
 }
 
 // level は、開始画面で選ぶ速さ（slow・normal・fast）
-function createGame({ ids, length, level = 'normal', speed = RULES.speeds[level], maxShots = RULES.maxShots[level], pushBack = RULES.pushBack[level], shotSpeed = RULES.shotSpeed, count = RULES.count, random }) {
-  return { line: makeLine(ids, count, random), head: 0, shots: [], gap: 0, daze: 0, push: 0, time: 0, phase: 'play', started: false, guide: true, total: count, speed, maxShots, pushBack, shotSpeed, length };
+function createGame({ ids, length, level = 'normal', speed = RULES.speeds[level], maxShots = RULES.maxShots[level], pushBack = RULES.pushBack[level], pull = RULES.pull, top = 0, limit = 0, back = 0, ready = 0, shotSpeed = RULES.shotSpeed, count = RULES.count, random }) {
+  return { ids, random, line: makeLine(ids, count, random), hits: 0, head: 0, shots: [], daze: 0, push: 0, time: 0, phase: ready ? 'ready' : 'play', ready, count: ready + 1, started: false, guide: true, total: count, speed, slowest: speed, top, tempo: 0, maxShots, pushBack, pull, limit, back, shotSpeed, length };
 }
 
-// --- 記録。全部消すまでの秒数で、短いほどよい ---
-// 速さと色の数の組み合わせごとに分ける
-const recordKey = ({ speed, kinds }) => `${RULES.count}-${speed}-${kinds}`;
+// 「60びょう」の 1 回分
+function createSixty(more) {
+  const { ahead, ...rules } = RULES.sixty;
+  return createGame({ ...rules, pushBack: false, count: ahead, ...more });
+}
+
+const timeUp = (game) => game.limit > 0 && game.time >= game.limit;
+
+// 始まりに数えている途中で、まだ押せないか
+const waiting = (game) => game.phase === 'ready' && game.ready > RULES.sixty.early;
+
+// 始まりに数える。ready は残りの秒数、count は最後に知らせた数
+function countDown(game, seconds, events) {
+  const { lined, run } = RULES.sixty;
+  game.head += Math.min(run, ((lined + 0.5) * RULES.spacing - game.head) * 4) * seconds; // 並びきるところで、なめらかに止まる
+  if (Math.ceil(game.ready) < game.count) {
+    game.count = Math.ceil(game.ready);
+    events.push({ type: 'count', left: game.count });
+  }
+  game.ready = Math.max(0, game.ready - seconds);
+  if (game.ready === 0) {
+    game.phase = 'play';
+    events.push({ type: 'start' });
+  }
+}
+
+// --- 記録 ---
+// 画面に出す値。「30ぴき」は、かかった秒数（0.1 秒の単位）で、短いほどよい。「60びょう」は、消した数で、多いほどよい
+const scoreOf = (game) => (game.limit ? game.hits : Math.round(game.time * 10) / 10);
+
+// 出す値と、その数え方。1 ぴき、2 ひき、3 びき
+function scoreText(mode, score) {
+  if (mode === 'thirty') return [score.toFixed(1), 'びょう'];
+  return [String(score), { 0: 'ぴき', 1: 'ぴき', 3: 'びき', 6: 'ぴき', 8: 'ぴき' }[score % 10] ?? 'ひき'];
+}
+
+// 記録を出す設定か。「60びょう」は速さを選ばないので、いつも出す
+const hasRecord = ({ mode, speed }) => mode === 'sixty' || RULES.timed[speed];
+
+// 比べられるものどうしの組み合わせごとに分ける
+const recordKey = ({ mode, speed, kinds }) => (mode === 'sixty' ? `60-${kinds}` : `${RULES.count}-${speed}-${kinds}`);
 
 // 保存してあったもののうち、使える値だけを残す
 function cleanRecords(saved) {
   return Object.fromEntries(Object.entries(saved ?? {}).filter(([, value]) => Number.isFinite(value) && value > 0));
 }
 
-// 今回の時間を、記録に足す。画面に出す 0.1 秒の単位で比べる
-function addRecord(records, key, seconds) {
-  const time = Math.round(seconds * 10) / 10;
-  const isNew = !(records[key] <= time);
-  return { time, isNew, best: isNew ? time : records[key], records: isNew ? { ...records, [key]: time } : records };
+// 今回の値を、記録に足す。more は、多いほどよいか。前と同じ値は、新しい記録にしない
+function addRecord(records, key, score, { more = false } = {}) {
+  const old = records[key];
+  const isNew = !(more ? old >= score : old <= score);
+  return { score, isNew, best: isNew ? score : old, records: isNew ? { ...records, [key]: score } : records };
 }
 
 // 列の流れる速さ。始まりの数匹が出てくる間だけ速く、そのあとは難しさの速さ。違う色がぶつかると一瞬遅くなる。
@@ -500,23 +580,42 @@ function addRecord(records, key, seconds) {
 function flowSpeed(game) {
   const settled = (RULES.enterCount + 0.5) * RULES.spacing; // 始まりの数匹が、入り口から出きるところ
   // 始まってから列が進んだ道のり。消しても変わらないので、消した瞬間に速さが変わらない
-  const walked = game.head + (game.total - game.line.length) * RULES.spacing;
+  const walked = game.head + game.hits * RULES.spacing;
   const entering = Math.max(0, Math.min(1, (settled - walked) / (RULES.spacing * 1.5)));
-  const usual = game.speed + entering * RULES.enter + Math.max(0, settled - game.head) * RULES.pull;
+  const usual = game.speed + entering * RULES.enter + Math.max(0, settled - game.head) * game.pull;
   // 違う色がぶつかったら、少し遅くなり、次を飛ばせるようになるまでに戻る
   const flow = usual * (1 - (1 - RULES.bump) * Math.min(1, game.daze / RULES.bumpBack));
   return game.started ? flow : Math.max(0, Math.min(flow, game.length * RULES.wait - game.head));
 }
 
+// 消す速さに合わせて、流れる速さを下限（slowest）から上限（top）の間で変える。「60びょう」だけ。
+// 速く消す人の先頭が入り口に張り付いて、次が出てくるのを待つことがないようにする。tempo は、最近 1 秒に消した数
+function setPace(game, seconds) {
+  const { memory, aim, lean, smooth } = RULES.pace;
+  game.tempo *= Math.exp(-seconds / memory);
+  const want = game.tempo * RULES.spacing * (1 + lean * (1 - game.head / (game.length * aim)));
+  game.speed += (Math.max(game.slowest, Math.min(game.top, want)) - game.speed) * Math.min(1, seconds / smooth);
+}
+
 // ボタンが押された。飛ばせたら true。飛ばしたキャラは、先頭から順に 1 匹ずつ当たる
 function fire(game, id) {
   const { shots, line } = game;
-  if (game.phase !== 'play' || game.gap > 0 || game.daze > 0 || shots.length >= Math.min(game.maxShots, line.length)) return false;
+  if (!['ready', 'play'].includes(game.phase) || waiting(game) || timeUp(game) || game.daze > 0 || shots.length >= Math.min(game.maxShots, line.length)) return false;
   if (game.head < shots.length * RULES.spacing) return false; // 当てる相手が、まだ入り口から出てきていない
   game.started = true;
-  game.gap = RULES.gap;
-  shots.push({ id, pos: game.length });
+  // 素早く続けて押したときは、前のキャラのすぐ後ろに並べて、重ならないようにつぼから出す
+  shots.push({ id, pos: Math.max(game.length, (shots.at(-1)?.pos ?? 0) + RULES.spacing) });
   return true;
+}
+
+// 弾かれたとき、後ろを飛んでいるキャラのうち、順番がずれてもう当たらないものも一緒に弾く。
+// 残しておくと、1 回のまちがいで次々に弾かれてしまう。すぐ押し直した正しい色は残る。at は shots の何番目か
+function sweep({ shots, line, length }, events) {
+  for (let at = 0; at < shots.length;) {
+    if (shots[at].id === line[at]) { at++; continue; }
+    const [{ id, pos }] = shots.splice(at, 1);
+    events.push({ type: 'sweep', id, pos: Math.min(pos, length), at });
+  }
 }
 
 // 時間を進めて、起きたことの一覧を返す
@@ -525,7 +624,9 @@ function step(game, seconds) {
   const { shots, line } = game;
   if (game.phase === 'play') game.time += seconds; // 「あそぶ」を押して列が動き出してからの秒数。一時停止の間は step が呼ばれないので、数えない
 
-  if (game.phase === 'over') {
+  if (game.phase === 'ready') {
+    countDown(game, seconds, events);
+  } else if (game.phase === 'over') {
     game.head = Math.min(game.length, game.head + RULES.sinkSpeed * seconds);
   } else if (game.push > 0) {
     // つぼに押し戻されている途中。押された勢いで動き出し、だんだんゆっくりになって止まる。push は残りの道のり
@@ -535,7 +636,7 @@ function step(game, seconds) {
   } else if (game.phase === 'play') {
     game.head += flowSpeed(game) * seconds;
   }
-  game.gap = Math.max(0, game.gap - seconds);
+  if (game.top) setPace(game, seconds);
   game.daze = Math.max(0, game.daze - seconds);
 
   for (const shot of shots) shot.pos -= game.shotSpeed * seconds;
@@ -546,7 +647,10 @@ function step(game, seconds) {
       events.push({ type: 'hit', id, pos });
       game.guide = false;
       line.shift();
+      game.hits += 1;
+      game.tempo += 1 / RULES.pace.memory;
       game.head -= RULES.spacing;
+      if (game.limit) makeLine(game.ids, game.total, game.random, RULES.maxRun, line); // 減った分を、列の後ろに足す
       if (line.length === 0) {
         game.phase = 'clear';
         events.push({ type: 'clear' });
@@ -555,7 +659,15 @@ function step(game, seconds) {
       // 違う色は、その場で弾かれる
       events.push({ type: 'miss', id, pos });
       game.daze = RULES.daze;
+      game.tempo *= RULES.pace.slip;
+      sweep(game, events);
     }
+  }
+
+  // 時間が来ても、飛んでいる途中のキャラは当たるまで待ってから終わる
+  if (game.phase === 'play' && timeUp(game) && !shots.length) {
+    game.phase = 'clear';
+    events.push({ type: 'clear' });
   }
 
   // 飛んでいる途中のキャラがいれば、当たるかどうかを先に決める
@@ -563,6 +675,10 @@ function step(game, seconds) {
     if (game.pushBack) {
       game.push = game.head - game.length * RULES.wait;
       game.started = false;
+      game.guide = true;
+      events.push({ type: 'push' });
+    } else if (game.back) {
+      game.push = game.back * RULES.spacing;
       game.guide = true;
       events.push({ type: 'push' });
     } else {
@@ -618,6 +734,7 @@ function save(name, value) {
   try { localStorage.setItem(name, JSON.stringify(value)); } catch { /* 保存できない環境でも、そのまま遊べる */ }
 }
 let records = {};
+let result = null;      // クリアの画面に出す値と記録。出さないときは null
 const settings = mergeSettings(load(STORE), query);
 
 const STAR = 'M0 -10 L3 -3.5 L10 -3 L4.600 1.600 L6.400 8.600 L0 4.800 L-6.400 8.600 L-4.600 1.600 L-10 -3 L-3 -3.500 Z';
@@ -748,6 +865,7 @@ let shotEls = [];      // 飛んでいるキャラの要素。game.shots と同�
 let unit = 1;          // レーンの座標 1 つ分の px
 let paused = true;     // 開始画面と一時停止の間は true
 let panelTimer = 0;
+let countTimer = 0;
 let panelOpenedAt = 0;
 
 function makeWalker(id) {
@@ -766,26 +884,29 @@ function place(el, pos, turn) {
 }
 
 function draw() {
+  while (walkers.length < game.line.length) walkers.push(makeWalker(game.line[walkers.length])); // 「60びょう」では、列が後ろに足されていく
   walkers.forEach((el, i) => {
     const pos = game.head - i * RULES.spacing;
     place(el, pos, calm.matches ? 0 : Math.sin(pos / 7) * 7);
   });
   shotEls.forEach((el, i) => place(el, game.shots[i].pos, 0));
-  pad.classList.toggle('dazed', game.daze > 0);
+  pad.classList.toggle('dazed', game.daze > 0 || waiting(game) || timeUp(game));
 }
 
+// 上のバー。「30ぴき」は残りの数、「60びょう」は残りの時間
 function drawMeter() {
-  const left = game.line.length;
-  meter.firstElementChild.style.width = `${(left / game.total) * 100}%`;
+  const [left, all] = game.limit ? [Math.max(0, game.limit - game.time), game.limit] : [game.line.length, game.total];
+  meter.firstElementChild.style.width = `${(left / all) * 100}%`;
   meter.classList.toggle('empty', left === 0);
-  meter.setAttribute('aria-valuemax', game.total);
-  meter.setAttribute('aria-valuenow', left);
+  meter.classList.toggle('time', game.limit > 0);
+  meter.setAttribute('aria-valuemax', all);
+  meter.setAttribute('aria-valuenow', Math.ceil(left));
 }
 
 // 最初の 1 匹と、つぼに押し戻されたあとの 1 匹は、消せるまで、押すボタンを光らせて揺らす。
 // 飛んでいる間は、つられて同じ色をもう一度押さないように消す
 function drawHint() {
-  const target = game.guide && !game.shots.length ? game.line[0] : null;
+  const target = game.guide && game.phase === 'play' && !game.shots.length && !timeUp(game) ? game.line[0] : null;
   for (const key of pad.querySelectorAll('.key')) key.classList.toggle('hint', key.dataset.id === target);
 }
 
@@ -843,18 +964,35 @@ function onEvent(e) {
     replay(walkers[0], 'shake');
     knock(shotEls.shift(), e.pos, byId.get(e.id));
     drawHint();
+  } else if (e.type === 'sweep') {
+    knock(shotEls.splice(e.at, 1)[0], e.pos, byId.get(e.id));
+    drawHint();
   } else if (e.type === 'push') {
     sound('push');
     replay(pot, 'boing');
     drawHint();
+  } else if (e.type === 'count' || e.type === 'start') {
+    const go = e.type === 'start';
+    sound(e.type);
+    $('count').textContent = go ? 'どん！' : e.left;
+    $('count').classList.toggle('go', go);
+    $('count').hidden = false;
+    replay($('count'), 'tick');
+    if (go) {
+      countTimer = setTimeout(hideCount, 700);
+      playMusic();
+      drawHint();
+    }
   } else if (e.type === 'clear') {
     playMusic();
-    if (RULES.timed[settings.speed]) {
+    drawHint();
+    const score = scoreOf(game);
+    if (hasRecord(settings) && score > 0) {
       // 別のタブで遊んだ記録を消さないように、保存してあるものを読み直してから足す
-      const result = addRecord({ ...records, ...cleanRecords(load(RECORDS)) }, recordKey(settings), game.time);
+      result = addRecord({ ...records, ...cleanRecords(load(RECORDS)) }, recordKey(settings), score, { more: settings.mode === 'sixty' });
       records = result.records;
       save(RECORDS, records);
-      showResult(result);
+      showResult();
     }
     panelTimer = setTimeout(openPanel, 700, 'clear');
   } else if (e.type === 'over') {
@@ -862,6 +1000,11 @@ function onEvent(e) {
     playMusic();
     panelTimer = setTimeout(openPanel, 1100, 'over');
   }
+}
+
+function hideCount() {
+  clearTimeout(countTimer);
+  $('count').hidden = true;
 }
 
 // --- ボタン ---
@@ -934,18 +1077,20 @@ function layout() {
 }
 
 // --- 一時停止・クリア・終わり ---
-// クリアの画面に出す、かかった時間と、一番よい記録
-function showResult({ time, best, isNew }) {
-  $('time').firstElementChild.textContent = time.toFixed(1);
-  $('best').textContent = isNew ? 'しんきろく！' : `いちばん ${best.toFixed(1)}びょう`;
-  $('best').classList.toggle('new', isNew);
+// クリアの画面に出す、今回の時間か消した数と、一番よい記録
+function showResult() {
+  const [number, unit] = scoreText(settings.mode, result.score);
+  $('score').firstElementChild.textContent = number;
+  $('score').lastElementChild.textContent = unit;
+  $('best').textContent = result.isNew ? 'しんきろく！' : `いちばん ${scoreText(settings.mode, result.best).join('')}`;
+  $('best').classList.toggle('new', result.isNew);
 }
 
 function openPanel(kind) {
   if (kind === 'clear') sound('clear');
   panel.className = kind;
   for (const id of ['title', 'stars']) $(id).hidden = kind !== 'clear';
-  $('result').hidden = kind !== 'clear' || !RULES.timed[settings.speed];
+  $('result').hidden = kind !== 'clear' || !result;
   $('resume').hidden = kind !== 'pause';
   $('again').classList.toggle('main', kind !== 'pause');
   panel.setAttribute('aria-label', kind === 'clear' ? 'やったね！' : kind === 'pause' ? 'とめる' : 'もういっかい');
@@ -962,7 +1107,7 @@ function closePanel() {
 }
 
 function pause() {
-  if (paused || game.phase !== 'play') return;
+  if (paused || !['ready', 'play'].includes(game.phase)) return;
   paused = true;
   playMusic();
   openPanel('pause');
@@ -973,6 +1118,7 @@ const settled = () => performance.now() - panelOpenedAt > 450;
 
 function newGame() {
   clearTimeout(panelTimer);
+  hideCount();
   cast = CHARACTERS.slice(0, settings.kinds);
   keys = cast.map(makeKey);
   $('faces').innerHTML = cast.map((c) => picture(c, FACE_BOX)).join('');
@@ -980,7 +1126,9 @@ function newGame() {
   shotEls = [];
   stopMusic();
   musicAt = 0;
-  game = createGame({ ids: cast.map((c) => c.id), length: roadLength, level: settings.speed, shotSpeed: shotSpeedFrom(query.shot) });
+  result = null;
+  const common = { ids: cast.map((c) => c.id), length: roadLength, shotSpeed: shotSpeedFrom(query.shot) };
+  game = settings.mode === 'sixty' ? createSixty(common) : createGame({ ...common, level: settings.speed });
   walkers = game.line.map(makeWalker);
   layout();
   drawMeter();
@@ -992,11 +1140,13 @@ function newGame() {
 const FACE_BOX = '-19 -19 38 38';
 const SMALL_BOX = '-14.500 -18.500 29 35.500'; // 余白を詰めて、小さくても大きく見せる
 const LABELS = {
-  speed: { name: 'はやさ', show: (v) => ({ slow: 'ゆっくり', normal: 'ふつう', fast: 'はやい' })[v] },
+  mode: { name: 'あそびかた', show: (v) => ({ thirty: '30ぴき', sixty: '60びょう' })[v] },
   kinds: { name: 'いろのかず', say: (v) => `${v}いろ`, show: (v) => CHARACTERS.slice(0, v).map((c) => picture(c, SMALL_BOX)).join('') },
+  speed: { name: 'はやさ', show: (v) => ({ slow: 'ゆっくり', normal: 'ふつう', fast: 'はやい' })[v] }, // 選ばない遊び方では隠すので、一番下に置く
 };
 
-function drawCast() {
+function drawHome() {
+  $('choices').dataset.mode = settings.mode;
   $('cast').innerHTML = CHARACTERS.slice(0, settings.kinds).map((c) => picture(c, FACE_BOX)).join('');
 }
 
@@ -1004,6 +1154,7 @@ function makeChoice(key) {
   const { name, show, say } = LABELS[key];
   const group = document.createElement('div');
   group.className = 'choice';
+  group.dataset.key = key;
   group.setAttribute('role', 'radiogroup');
   group.setAttribute('aria-label', name);
   group.append(...CHOICES[key].map((value) => {
@@ -1016,7 +1167,7 @@ function makeChoice(key) {
       settings[key] = value;
       save(STORE, settings);
       sound('tap');
-      drawCast();
+      drawHome();
     });
     return chip;
   }));
@@ -1092,7 +1243,7 @@ $('stars').innerHTML = [[-128, 12, 1.700, '#FFC23D'], [129, 9, 1.800, '#FF9F8A']
   .map(([x, y, s, fill]) => `<svg viewBox="-10 -10 20 20" width="${s * 20}" height="${s * 20}" style="--x: ${x}; --y: ${y}"><path d="${STAR}" fill="${fill}"/></svg>`).join('');
 
 $('choices').append(...Object.keys(LABELS).map(makeChoice));
-drawCast();
+drawHome();
 drawSound();
 gameBox.inert = true;
 newGame();
@@ -1105,6 +1256,7 @@ function frame(now) {
   last = now;
   if (!paused) {
     for (const e of step(game, seconds)) onEvent(e);
+    if (game.limit) drawMeter();
     draw();
   }
   requestAnimationFrame(frame);
