@@ -70,7 +70,7 @@
     font-size: calc(var(--d) * .17); font-weight: 700; line-height: 1.2;
   }
   #play svg { width: 32%; margin-left: 5%; }
-  #play:active { transform: translateY(5px); box-shadow: 0 3px 0 var(--orange-deep); }
+  #play:active, #play.down { transform: translateY(5px); box-shadow: 0 3px 0 var(--orange-deep); }
   #play:focus-visible { outline: 4px solid var(--brown); outline-offset: 4px; }
   #choices { position: relative; width: min(100%, 440px); display: grid; gap: clamp(8px, 1.6vh, 14px); }
   .choice { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
@@ -165,7 +165,7 @@
   .faces svg:nth-child(2n) { animation-delay: -.35s; }
   .pill { position: relative; min-width: 210px; padding: 16px 28px; border-radius: 40px; font-size: 24px; font-weight: 700; background: #fff; box-shadow: 0 5px 0 var(--road-edge); }
   .pill.main { background: var(--orange); color: var(--orange-text); box-shadow: 0 6px 0 var(--orange-deep); }
-  .pill:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--orange-deep); }
+  .pill:active, .pill.down { transform: translateY(4px); box-shadow: 0 2px 0 var(--orange-deep); }
   .pill:focus-visible { outline: 4px solid var(--brown); outline-offset: 4px; }
   .pill.small { min-width: 0; padding: 11px 30px; font-size: 19px; font-weight: 400; }
   #resume { display: flex; align-items: center; justify-content: center; gap: 12px; }
@@ -838,19 +838,23 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-// --- 連続タップのズームを止める ---
-// iPhone の Safari は、touch-action を指定していても、続けてタップするとズームすることがある（WebKit Bug 218015）。
-// そこで、ブラウザーのタップの動きを止めて、ボタンはここで押す。キャラのボタンは pointerdown で受けているので押さない。
+// --- 指でのズームを止める ---
+// 連続タップと、2 本の指で広げるズームを止める。子どもが偶然ズームすると、戻しにくいため。
+// iPhone の Safari は、touch-action を指定していてもズームすることがある（WebKit Bug 218015）。
+// そこで、ブラウザーのタッチの動きを止めて、ボタンはここで押す。キャラのボタンは pointerdown で受けているので押さない。
 // もうズームしているときは何も止めない（止めると、元の大きさに戻せなくなる）
 const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
 let tapped = null; // 今の指が触り始めたボタン
+const letGo = () => tapped?.classList.remove('down');
 document.addEventListener('touchstart', (e) => {
-  const playing = gameBox.contains(e.target);
-  // 2 本の指で広げる動きは、遊ぶ画面でだけ止める
-  tapped = (playing || e.touches.length === 1) && !pad.contains(e.target) ? e.target.closest('button, label') : null;
-  if (playing && e.cancelable && !zoomed()) e.preventDefault();
+  letGo();
+  tapped = pad.contains(e.target) ? null : e.target.closest('button, label');
+  tapped?.classList.add('down'); // 止めると :active が付かないので、押した見た目もここで付ける
+  if (e.cancelable && !zoomed()) e.preventDefault();
 }, { passive: false });
+document.addEventListener('touchcancel', letGo);
 document.addEventListener('touchend', (e) => {
+  letGo();
   if (!e.cancelable || zoomed()) return;
   e.preventDefault();
   const { clientX, clientY } = e.changedTouches[0];
