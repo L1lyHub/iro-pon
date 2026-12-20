@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFF3DC">
+<meta name="color-scheme" content="light only">
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<title>いろぽん</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-18 -18 36 36'%3E%3Cpath d='M-3 -12Q-4 -18 0 -16Q4 -19 3 -12Z' fill='%23F5B921'/%3E%3Ccircle r='13' fill='%23FFD84D'/%3E%3Ccircle cx='-5' cy='-2' r='1.7' fill='%234A382B'/%3E%3Ccircle cx='5' cy='-2' r='1.7' fill='%234A382B'/%3E%3Cpath d='M-3.5 2L3.5 2L0 6.5Z' fill='%23F08A24'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --cream: #FFF3DC;
+    --sky: #CDEBF5;
+    --road: #FFF8E8;
+    --road-edge: #E3C48F;
+    --brown: #6B4A33;
+    --brown-soft: #8A6B4F;
+    --orange: #FF9F4F;
+    --orange-deep: #DB7A2B;
+    --orange-text: #5A2E0C;
+    --sun: #FFC23D;
+    color-scheme: light only;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--cream); }
+  body {
+    color: var(--brown);
+    font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", Meiryo, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; }
+  svg { display: block; overflow: visible; }
+
+  #app {
+    --u: 1.3px;                     /* レーンの座標 1 つ分の大きさ。layout() が決める */
+    position: fixed; inset: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    touch-action: manipulation;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #game {
+    width: 100%; height: 100%; max-width: 640px; margin: 0 auto;
+    display: grid; justify-items: center;
+    grid-template: "bar" 56px "lane" auto "pad" minmax(0, 1fr) / 100%;
+  }
+  #app.side #game {
+    max-width: 1000px; align-items: center;
+    grid-template: "lane bar" 56px "lane pad" minmax(0, 1fr) / auto minmax(0, 1fr);
+    column-gap: 8px; padding: 8px;
+  }
+
+  /* 開始画面 */
+  #home {
+    position: absolute; inset: 0; background: var(--sky);
+    display: grid; justify-items: center; align-content: space-evenly; gap: 10px;
+    padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  }
+  .cloud { position: absolute; width: clamp(64px, 20vmin, 130px); fill: #fff; opacity: .8; }
+  #home-top { position: relative; display: grid; justify-items: center; gap: clamp(6px, 1.5vh, 16px); }
+  h1 { font-size: clamp(38px, min(16vw, 10vh), 88px); line-height: 1.15; letter-spacing: .04em; }
+  #play {
+    --d: clamp(112px, min(42vw, 25vh), 210px);
+    position: relative; width: var(--d); height: var(--d); margin-bottom: 8px; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5%;
+    background: var(--orange); color: var(--orange-text); box-shadow: 0 8px 0 var(--orange-deep);
+    font-size: calc(var(--d) * .17); font-weight: 700; line-height: 1.2;
+  }
+  #play svg { width: 32%; margin-left: 5%; }
+  #play:active { transform: translateY(5px); box-shadow: 0 3px 0 var(--orange-deep); }
+  #play:focus-visible { outline: 4px solid var(--brown); outline-offset: 4px; }
+  #choices { position: relative; width: min(100%, 440px); display: grid; gap: clamp(8px, 1.6vh, 14px); }
+  .choice { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .chip { position: relative; cursor: pointer; }
+  .chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .chip span {
+    display: flex; align-items: center; justify-content: center; gap: 2px; padding: 0 7px; height: clamp(42px, 7.6vh, 58px);
+    border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1.5px #B9DCE8; font-size: clamp(15px, 4.4vmin, 20px); white-space: nowrap;
+  }
+  .chip svg { flex: 0 1 34px; min-width: 0; height: auto; max-height: 76%; }
+  /* 背景は、黄色のひよこが見えなくならない薄さにする */
+  .chip input:checked + span { background: #FFF4CF; box-shadow: inset 0 0 0 4px var(--orange-deep); font-weight: 700; }
+  .chip input:focus-visible + span { outline: 4px solid var(--brown); outline-offset: 2px; }
+  @media (orientation: landscape) and (max-height: 559px) {
+    #home { grid-template: "top choices" auto "play choices" auto / minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 20px; }
+    #home-top { grid-area: top; } #play { grid-area: play; } #choices { grid-area: choices; }
+    h1 { font-size: clamp(34px, 13vh, 60px); }
+    #play { --d: clamp(104px, 36vh, 180px); }
+    .cloud.right { display: none; }
+  }
+
+  /* 音のオン／オフ。開始画面と、一時停止などのパネルが出ているときだけ見せる */
+  #sound {
+    position: absolute; top: calc(4px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right));
+    width: 48px; height: 48px; display: none; place-items: center;
+  }
+  #home:not([hidden]) ~ #sound, #panel:not([hidden]) ~ #sound { display: grid; }
+  #sound span { width: 42px; height: 42px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px var(--road-edge); display: grid; place-items: center; }
+  #sound[aria-pressed="true"] .mute, #sound[aria-pressed="false"] .waves { display: none; }
+  #sound[aria-pressed="false"] span { background: #EFE9DD; }
+  #sound:focus-visible { outline: 4px solid var(--brown); border-radius: 50%; }
+
+  /* 残りの数のバーと一時停止 */
+  #bar { grid-area: bar; width: 100%; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px; }
+  #meter { flex: 1; height: 20px; padding: 3px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1.5px var(--road-edge); }
+  #meter i { display: block; width: 100%; min-width: 14px; height: 100%; border-radius: 7px; background: #FFAE66; transition: width .25s ease-out; }
+  #meter.empty i { min-width: 0; }
+  #pause { flex: none; width: 48px; height: 48px; display: grid; place-items: center; }
+  #pause span { width: 36px; height: 36px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px var(--road-edge); display: grid; place-items: center; }
+
+  /* レーン */
+  #lane {
+    grid-area: lane; position: relative;
+    width: calc(var(--u) * 258); height: calc(var(--u) * 330);
+    border-radius: calc(var(--u) * 18); background: var(--sky);
+  }
+  #lane > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .walker, .burst {
+    position: absolute; left: 0; top: 0;
+    width: calc(var(--u) * 40); height: calc(var(--u) * 40);
+    margin: calc(var(--u) * -20) 0 0 calc(var(--u) * -20);
+    pointer-events: none;
+  }
+  .walker { will-change: transform; }
+  .walker svg, .burst svg { width: 100%; height: 100%; }
+  .walker.pop svg { animation: pop .28s ease-out forwards; }
+  .walker.shake svg { animation: shake .35s ease-in-out; }
+  .burst g { animation: burst .5s ease-out forwards; }
+  #pot { transform-box: fill-box; transform-origin: 50% 100%; }
+  #pot.puff { animation: puff .25s ease-out; }
+  @keyframes pop { 40% { transform: scale(1.35); opacity: 1; } to { transform: scale(.5); opacity: 0; } }
+  @keyframes shake { 20% { transform: translateX(-9%); } 45% { transform: translateX(9%); } 70% { transform: translateX(-5%); } }
+  @keyframes burst { from { transform: scale(.35); } 60% { opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+  @keyframes puff { 35% { transform: scale(1.1, .9); } 70% { transform: scale(.97, 1.05); } }
+
+  /* ボタン */
+  #pad { grid-area: pad; width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; touch-action: none; }
+  .row { flex: 1 1 0; min-height: 0; display: flex; justify-content: center; }
+  .key { flex: 0 1 auto; display: grid; place-items: center; touch-action: none; outline: none; }
+  .key svg { position: relative; }
+  .key .face { transition: transform .12s ease-out; }
+  .key.down .face { transform: translateY(4.5px); transition-duration: .03s; }
+  .key .halo { opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .key.hint .halo { opacity: 1; animation: halo 1.1s ease-in-out infinite; }
+  .key:focus-visible .ring { opacity: 1; }
+  .key .ring { opacity: 0; }
+  .key svg { transition: opacity .12s; }
+  #pad.wait .key svg { opacity: .5; }
+  @keyframes halo { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+
+  /* 一時停止・クリア・終わり */
+  #panel { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(255 243 220 / .86); }
+  #panel.clear { background: rgb(255 239 201 / .94); }
+  #card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 24px; }
+  #stars { position: absolute; left: 50%; top: 50%; width: 340px; height: 420px; margin: -210px 0 0 -170px; pointer-events: none; }
+  #title { position: relative; font-size: 44px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+  .faces { position: relative; display: flex; gap: 6px; }
+  .faces svg { --size: min(74px, 17vw); width: var(--size); height: var(--size); }
+  .faces svg:nth-child(odd) { transform: translateY(8px) rotate(-8deg); }
+  #home .faces svg, .clear .faces svg { animation: hop .7s ease-in-out infinite alternate; }
+  #home .faces svg { --size: min(80px, 17vw, 11vh); animation-duration: 1.3s; }
+  .faces svg:nth-child(2n) { animation-delay: -.35s; }
+  .pill { position: relative; min-width: 210px; padding: 16px 28px; border-radius: 40px; font-size: 24px; font-weight: 700; background: #fff; box-shadow: 0 5px 0 var(--road-edge); }
+  .pill.main { background: var(--orange); color: var(--orange-text); box-shadow: 0 6px 0 var(--orange-deep); }
+  .pill:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--orange-deep); }
+  .pill:focus-visible { outline: 4px solid var(--brown); outline-offset: 4px; }
+  .pill.small { min-width: 0; padding: 11px 30px; font-size: 19px; font-weight: 400; }
+  #resume { display: flex; align-items: center; justify-content: center; gap: 12px; }
+  @keyframes hop { from { transform: translateY(6px) rotate(-6deg); } to { transform: translateY(-10px) rotate(6deg); } }
+  @media (max-height: 480px) { #card { gap: 13px; padding: 12px; } #title { font-size: 34px; } #card .faces svg { --size: 54px; } .pill { padding: 10px 24px; font-size: 20px; } .pill.small { padding: 8px 26px; font-size: 17px; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .key.hint .halo, #home .faces svg, .clear .faces svg, #pot.puff { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="game">
+    <div id="bar">
+      <div id="meter" role="progressbar" aria-label="のこり" aria-valuemin="0"><i></i></div>
+      <button id="pause" type="button" aria-label="とめる"><span>
+        <svg width="14" height="14" viewBox="0 0 14 14"><rect x="1" width="4.500" height="14" rx="1.800" fill="#8A6B4F"/><rect x="8.500" width="4.500" height="14" rx="1.800" fill="#8A6B4F"/></svg>
+      </span></button>
+    </div>
+
+    <div id="lane">
+      <svg viewBox="0 0 258 330" aria-hidden="true">
+        <g fill="#fff" opacity=".75"><circle cx="16" cy="17" r="6"/><circle cx="24" cy="14" r="8"/><circle cx="33" cy="17" r="6"/></g>
+        <path id="road" d="M231 37 H67 a37.500 37.500 0 0 0 0 75 H191 a37.500 37.500 0 0 1 0 75 H67 a37.500 37.500 0 0 0 0 75 H104 a25 25 0 0 1 25 25 V307" fill="none" stroke="none"/>
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M231 37 H67 a37.500 37.500 0 0 0 0 75 H191 a37.500 37.500 0 0 1 0 75 H67 a37.500 37.500 0 0 0 0 75 H104 a25 25 0 0 1 25 25 V292" stroke="#E3C48F" stroke-width="42"/>
+          <path d="M231 37 H67 a37.500 37.500 0 0 0 0 75 H191 a37.500 37.500 0 0 1 0 75 H67 a37.500 37.500 0 0 0 0 75 H104 a25 25 0 0 1 25 25 V292" stroke="#FFF8E8" stroke-width="35"/>
+        </g>
+        <g transform="translate(192 280)">
+          <path d="M0 24 V4 M28 30 V14" stroke="#7DBB63" stroke-width="3" stroke-linecap="round"/>
+          <g fill="#fff"><circle cy="-6" r="5"/><circle cx="-7" r="5"/><circle cx="7" r="5"/><circle cy="6" r="5"/></g><circle r="4" fill="#FFC23D"/>
+          <g fill="#FFB9C6"><circle cx="28" cy="6" r="4"/><circle cx="23" cy="11" r="4"/><circle cx="33" cy="11" r="4"/><circle cx="28" cy="16" r="4"/></g><circle cx="28" cy="11" r="3" fill="#FFF3DC"/>
+        </g>
+        <g transform="translate(44 306)">
+          <path d="M0 8 V0" stroke="#7DBB63" stroke-width="3" stroke-linecap="round"/>
+          <g fill="#fff"><circle cy="-9" r="4"/><circle cx="-5" cy="-4" r="4"/><circle cx="5" cy="-4" r="4"/><circle cy="1" r="4"/></g><circle cy="-4" r="3" fill="#FFC23D"/>
+        </g>
+      </svg>
+      <div id="walkers"></div>
+      <svg viewBox="0 0 258 330" aria-hidden="true">
+        <path d="M209 62 V30 A22 22 0 0 1 253 30 V62 Z" fill="#C98F5A"/><path d="M216 62 V33 A15 15 0 0 1 246 33 V62 Z" fill="#7A5238"/>
+        <g id="pot"><path d="M107 296 H151 L146 318 A6 6 0 0 1 140 323 H118 A6 6 0 0 1 112 318 Z" fill="#B37A4C"/><rect x="102" y="289" width="54" height="11" rx="5" fill="#D39B66"/></g>
+      </svg>
+    </div>
+
+    <div id="pad"></div>
+  </div>
+
+  <div id="home">
+    <svg class="cloud" style="left: 4%; top: 1.5%" viewBox="0 0 54 28" aria-hidden="true"><circle cx="12" cy="17" r="10"/><circle cx="27" cy="13" r="13"/><circle cx="42" cy="18" r="10"/></svg>
+    <svg class="cloud right" style="right: 4%; top: 27%" viewBox="0 0 54 28" aria-hidden="true"><circle cx="12" cy="18" r="9"/><circle cx="26" cy="14" r="13"/><circle cx="41" cy="17" r="11"/></svg>
+    <div id="home-top"><h1>いろぽん</h1><div id="cast" class="faces" aria-hidden="true"></div></div>
+    <button id="play" type="button"><svg viewBox="0 0 40 44" aria-hidden="true"><path d="M6 6 L34 22 L6 38 Z" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/></svg>あそぶ</button>
+    <div id="choices"></div>
+  </div>
+
+  <div id="panel" role="dialog" aria-modal="true" hidden>
+    <div id="card">
+      <svg id="stars" viewBox="0 0 340 420" aria-hidden="true"></svg>
+      <div id="title">やったね！</div>
+      <div id="faces" class="faces" aria-hidden="true"></div>
+      <button id="resume" class="pill main" type="button"><svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><path d="M3 3 L17 11 L3 19 Z" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>あそぶ</button>
+      <button id="again" class="pill" type="button">もういっかい</button>
+      <button id="back" class="pill small" type="button">もどる</button>
+    </div>
+  </div>
+
+  <button id="sound" type="button" aria-label="おと" aria-pressed="true"><span>
+    <svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="#8A6B4F" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 9 V15 H7 L13 20 V4 L7 9 Z" fill="#8A6B4F"/><path class="waves" d="M17 8.500 Q19.500 12 17 15.500 M20.500 5.500 Q25 12 20.500 18.500"/><path class="mute" d="M17.500 9 L23.500 15 M23.500 9 L17.500 15" stroke="#B93C3B"/>
+    </svg>
+  </span></button>
+</div>
+
+<script id="rules">
+'use strict';
+// ここは画面（DOM）に触らない。tests/rules.test.mjs が、この <script> だけを抜き出して確かめる
+
+// 色とキャラの一覧。開始画面で選んだ数だけ、前から使う。
+// 足し引きすれば、ボタンと流れてくるキャラの両方が変わる。
+// art は、中心が (0, 0)、顔の半径が 13 の SVG。base はボタンの厚みの色。
+// voice はボタンを押したときの鳴き声（書き方は SOUNDS と同じ）。note は消えるときの音の高さ（Hz）
+const CHARACTERS = [
+  {
+    id: 'frog', name: 'かえる', color: '#6FC25C', base: '#4B9640', note: 523.25,
+    // ゲコッ
+    voice: [
+      { at: 0, from: 185, to: 155, length: 0.12, volume: 0.11, wave: 'sawtooth', formants: [680, 2000], hold: 0.6 },
+      { at: 0.16, from: 260, to: 320, length: 0.1, volume: 0.125, wave: 'sawtooth', formants: [640, 1150], hold: 0.6 },
+    ],
+    art: '<circle cx="-7" cy="-10" r="5" fill="#5DB04C"/><circle cx="7" cy="-10" r="5" fill="#5DB04C"/><circle r="13" fill="#6FC25C"/>' +
+      '<circle cx="-7" cy="-10" r="3.4" fill="#fff"/><circle cx="7" cy="-10" r="3.4" fill="#fff"/><circle cx="-7" cy="-10" r="1.8" fill="#4A382B"/><circle cx="7" cy="-10" r="1.8" fill="#4A382B"/>' +
+      '<path d="M-6 2 Q0 8 6 2" fill="none" stroke="#4A382B" stroke-width="1.4" stroke-linecap="round"/><circle cx="-9" cy="2" r="2" fill="#F7A8A0"/><circle cx="9" cy="2" r="2" fill="#F7A8A0"/>',
+  },
+  {
+    id: 'chick', name: 'ひよこ', color: '#FFD84D', base: '#DFA01A', note: 880,
+    // ピヨ
+    voice: [
+      { at: 0, from: 1900, to: 2500, length: 0.075, volume: 0.16, hold: 0.4 },
+      { at: 0.085, from: 2700, to: 1700, length: 0.14, volume: 0.18, hold: 0.4 },
+    ],
+    art: '<path d="M-3 -12 Q-4 -18 0 -16 Q4 -19 3 -12 Z" fill="#F5B921"/><circle r="13" fill="#FFD84D"/>' +
+      '<circle cx="-5" cy="-2" r="1.7" fill="#4A382B"/><circle cx="5" cy="-2" r="1.7" fill="#4A382B"/><path d="M-3.5 2 L3.5 2 L0 6.5 Z" fill="#F08A24"/>' +
+      '<circle cx="-9" cy="3" r="2" fill="#F9A66C"/><circle cx="9" cy="3" r="2" fill="#F9A66C"/>',
+  },
+  {
+    id: 'octopus', name: 'たこ', color: '#F0645F', base: '#B93C3B', note: 392,
+    // ぷくぷくっ
+    voice: [
+      { at: 0, from: 260, to: 620, length: 0.09, volume: 0.32, hold: 0.3 },
+      { at: 0.11, from: 340, to: 880, length: 0.11, volume: 0.32, hold: 0.3 },
+    ],
+    art: '<circle cx="-8" cy="10" r="4.5" fill="#D94A48"/><circle cy="12" r="4.5" fill="#D94A48"/><circle cx="8" cy="10" r="4.5" fill="#D94A48"/><circle r="13" fill="#F0645F"/>' +
+      '<circle cx="-5" cy="-2" r="1.7" fill="#4A382B"/><circle cx="5" cy="-2" r="1.7" fill="#4A382B"/><circle cy="4" r="2.8" fill="#FFD9CF" stroke="#4A382B" stroke-width="1.1"/>',
+  },
+  {
+    id: 'penguin', name: 'ペンギン', color: '#4F9BDD', base: '#2F6FA8', note: 659.25,
+    // クワックワッ
+    voice: [
+      { at: 0, from: 430, to: 360, length: 0.1, volume: 0.155, wave: 'sawtooth', formants: [850, 1300], hold: 0.4 },
+      { at: 0.14, from: 460, to: 340, length: 0.15, volume: 0.165, wave: 'sawtooth', formants: [850, 1300], hold: 0.4 },
+    ],
+    art: '<circle r="13" fill="#4F9BDD"/><ellipse cy="3.5" rx="9" ry="8.5" fill="#fff"/>' +
+      '<circle cx="-4.5" cy="-1" r="1.7" fill="#4A382B"/><circle cx="4.5" cy="-1" r="1.7" fill="#4A382B"/><path d="M-3 2 L3 2 L0 6 Z" fill="#F5A623"/>',
+  },
+];
+
+// 道のりの単位は、レーンの座標（横 258 × 縦 330）と同じ
+const RULES = {
+  count: 30,          // 1 回の個数
+  speeds: { slow: 7, normal: 12, fast: 20 }, // 1 秒に流れる道のり
+  spacing: 29,        // 列の間隔
+  maxRun: 3,          // 同じ色が続く数の上限
+  enterCount: 5,      // 始まりに、この数が出てくるまでは速く流し、出きったら難しさの速さに戻す
+  enter: 42,          // その間だけ足す速さ
+  pull: 0.05,         // 早く消して、見えている数がそれより減ったとき、列を出てこさせる強さ。大きくすると、消した瞬間に加速して見える
+  wait: 0.75,         // 最初の 1 回を押すまでは、ここより先へ進まない。道の長さに対する割合
+  goal: 32,           // 道の終わりのこれだけ手前で、つぼに着いたことにする
+  shotSpeed: 480,     // 飛ばしたキャラが 1 秒に進む道のり。子どもが目で追える速さにする
+  backSpeed: 600,     // 跳ね返ったキャラが 1 秒に戻る道のり
+  sinkSpeed: 60,      // 終わったとき、先頭がつぼに入る速さ
+};
+
+// 開始画面で選べるもの。保存した値や URL の値も、ここにあるものだけを使う
+const CHOICES = {
+  speed: Object.keys(RULES.speeds),
+  kinds: CHARACTERS.slice(1).map((_, i) => i + 2), // 2 から、一覧にある数まで
+  count: [10, 20, 30],
+  sound: ['on', 'off'],
+};
+const DEFAULTS = { speed: 'normal', kinds: 3, count: 30, sound: 'on' };
+
+// 効果音。1 つの音は、at 秒後に from から to（Hz）へ変わりながら、length 秒で消える。
+// hold は、長さのうち同じ大きさで伸ばす割合。formants は、声のように響かせる高さ（口の形にあたる）。
+// スマホのスピーカーで聞こえるように、響く高さを 200 Hz より低くしない
+const SOUNDS = {
+  tap: () => [{ at: 0, from: 520, to: 660, length: 0.08, volume: 0.16 }],
+  fire: ({ voice }) => voice,
+  hit: ({ note }) => [
+    { at: 0, from: note, to: note, length: 0.16, volume: 0.2, wave: 'triangle' },
+    { at: 0.06, from: note * 1.5, to: note * 1.5, length: 0.16, volume: 0.2, wave: 'triangle' },
+    { at: 0.12, from: note * 2, to: note * 2, length: 0.32, volume: 0.22, wave: 'triangle' },
+  ],
+  // 間違いを責めないように、ブザーではなく「ぽよん」と鳴らす
+  miss: () => [
+    { at: 0, from: 392, to: 262, length: 0.16, volume: 0.22, wave: 'triangle' },
+    { at: 0.13, from: 262, to: 330, length: 0.2, volume: 0.16, wave: 'triangle' },
+  ],
+  clear: () => [
+    { at: 0, from: 523.25, to: 523.25, length: 0.2, volume: 0.2, wave: 'triangle' },
+    { at: 0.13, from: 659.25, to: 659.25, length: 0.2, volume: 0.2, wave: 'triangle' },
+    { at: 0.26, from: 783.99, to: 783.99, length: 0.2, volume: 0.2, wave: 'triangle' },
+    { at: 0.39, from: 1046.5, to: 1046.5, length: 0.9, volume: 0.22, wave: 'triangle' },
+    { at: 0.39, from: 659.25, to: 659.25, length: 0.9, volume: 0.12, wave: 'triangle' },
+    { at: 0.39, from: 783.99, to: 783.99, length: 0.9, volume: 0.12, wave: 'triangle' },
+  ],
+  // つぼに入る「ぽちゃん」
+  over: () => [
+    { at: 0, from: 330, to: 560, length: 0.12, volume: 0.24 },
+    { at: 0.11, from: 700, to: 440, length: 0.32, volume: 0.18 },
+  ],
+};
+
+// はじめの設定に、あとから渡したものほど優先して重ねる。おかしな値は無視する
+function mergeSettings(...sources) {
+  const settings = { ...DEFAULTS };
+  for (const source of sources) {
+    for (const [key, choices] of Object.entries(CHOICES)) {
+      const found = choices.find((value) => String(value) === String(source?.[key]));
+      if (found !== undefined) settings[key] = found;
+    }
+  }
+  return settings;
+}
+
+function makeLine(ids, count, random = Math.random, maxRun = RULES.maxRun) {
+  const line = [];
+  while (line.length < count) {
+    const tail = line.slice(-maxRun);
+    const full = tail.length === maxRun && tail.every((id) => id === tail[0]);
+    const choices = full && ids.length > 1 ? ids.filter((id) => id !== tail[0]) : ids;
+    line.push(choices[Math.floor(random() * choices.length)]);
+  }
+  return line;
+}
+
+function createGame({ ids, length, speed = RULES.speeds.normal, shotSpeed = RULES.shotSpeed, count = RULES.count, random }) {
+  return { line: makeLine(ids, count, random), head: 0, shot: null, phase: 'play', started: false, total: count, speed, shotSpeed, length };
+}
+
+// 列の流れる速さ。始まりの数匹が出てくる間だけ速く、そのあとは難しさの速さ。
+// 最初の 1 回を押すまでは、途中でゆっくり止まって待つ
+function flowSpeed(game) {
+  const settled = (RULES.enterCount + 0.5) * RULES.spacing; // 始まりの数匹が、入り口から出きるところ
+  // 始まってから列が進んだ道のり。消しても変わらないので、消した瞬間に速さが変わらない
+  const walked = game.head + (game.total - game.line.length) * RULES.spacing;
+  const entering = Math.max(0, Math.min(1, (settled - walked) / (RULES.spacing * 1.5)));
+  const flow = game.speed + entering * RULES.enter + Math.max(0, settled - game.head) * RULES.pull;
+  return game.started ? flow : Math.max(0, Math.min(flow, game.length * RULES.wait - game.head));
+}
+
+// ボタンが押された。飛ばせたら true
+function fire(game, id) {
+  if (game.phase !== 'play' || game.shot) return false;
+  game.started = true;
+  game.shot = { id, pos: game.length, back: false };
+  return true;
+}
+
+// 時間を進めて、起きたことの一覧を返す
+function step(game, seconds) {
+  const events = [];
+  const { shot } = game;
+
+  if (game.phase === 'over') {
+    game.head = Math.min(game.length, game.head + RULES.sinkSpeed * seconds);
+  } else if (game.phase === 'play') {
+    game.head += flowSpeed(game) * seconds;
+  }
+
+  if (shot && shot.back) {
+    shot.pos += RULES.backSpeed * seconds;
+    if (shot.pos >= game.length) {
+      game.shot = null;
+      events.push({ type: 'back' });
+    }
+  } else if (shot) {
+    shot.pos -= game.shotSpeed * seconds;
+    const touch = game.head + RULES.spacing;
+    if (shot.pos <= touch) {
+      shot.pos = Math.min(touch, game.length);
+      if (shot.id === game.line[0]) {
+        events.push({ type: 'hit', id: shot.id, pos: shot.pos });
+        game.line.shift();
+        game.head -= RULES.spacing;
+        game.shot = null;
+        if (game.line.length === 0) {
+          game.phase = 'clear';
+          events.push({ type: 'clear' });
+        }
+      } else {
+        shot.back = true;
+        events.push({ type: 'miss', id: shot.id, pos: shot.pos });
+      }
+    }
+  }
+
+  // 飛んでいる途中のキャラがいれば、当たるかどうかを先に決める
+  const flying = game.shot && !game.shot.back;
+  if (game.phase === 'play' && !flying && game.head >= game.length - RULES.goal) {
+    game.phase = 'over';
+    events.push({ type: 'over' });
+  }
+  return events;
+}
+
+// 道のり pos の座標。points は道を step ごとに区切った [x, y] の一覧
+function pointAt(points, stepSize, pos) {
+  const t = Math.max(0, Math.min(points.length - 1, pos / stepSize));
+  const i = Math.min(points.length - 2, Math.floor(t));
+  const [ax, ay] = points[i];
+  const [bx, by] = points[i + 1];
+  return [ax + (bx - ax) * (t - i), ay + (by - ay) * (t - i)];
+}
+
+// ボタンの並びと大きさ。横 1 列は 4 つまで。aspect は 1 つの横 ÷ 縦
+function buttonLayout(count, width, height, { aspect = 30 / 37, gap = 6, max = 210 } = {}) {
+  const rowCount = Math.ceil(count / 4);
+  const rows = Array.from({ length: rowCount }, (_, i) => Math.floor(count / rowCount) + (i < count % rowCount ? 1 : 0));
+  const byWidth = (width / rows[0] - gap) / aspect;
+  const byHeight = height / rowCount - gap;
+  const h = Math.max(0, Math.min(byWidth, byHeight, max));
+  return { rows, width: h * aspect, height: h };
+}
+
+// 試すための ?shot=（飛ばすキャラの速さ）。おかしな値は無視する
+function shotSpeedFrom(value) {
+  const n = Number(value);
+  return n >= 100 && n <= 2000 ? n : RULES.shotSpeed;
+}
+</script>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const app = $('app'), gameBox = $('game'), lane = $('lane'), walkersBox = $('walkers'), pad = $('pad'), pot = $('pot'), meter = $('meter'), panel = $('panel'), home = $('home');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+const byId = new Map(CHARACTERS.map((c) => [c.id, c]));
+const query = Object.fromEntries(new URLSearchParams(location.search));
+
+// --- 設定。この端末の中にだけ保存する ---
+const STORE = 'iro-pon-settings';
+function loadSettings() {
+  try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; }
+}
+function saveSettings() {
+  try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch { /* 保存できない環境でも、そのまま遊べる */ }
+}
+const settings = mergeSettings(loadSettings(), query);
+
+const STAR = 'M0 -10 L3 -3.5 L10 -3 L4.600 1.600 L6.400 8.600 L0 4.800 L-6.400 8.600 L-4.600 1.600 L-10 -3 L-3 -3.500 Z';
+const picture = (c, box = '-20 -20 40 40') => `<svg viewBox="${box}" aria-hidden="true">${c.art}</svg>`;
+
+// --- 音 ---
+let audio = null;
+let volume = null;
+
+const VOICE_BOOST = 4; // 響きだけを取り出すと小さくなるぶんを戻す
+
+function playTones(context, output, tones) {
+  for (const { at, from, to, length, volume: loudness, wave = 'sine', hold = 0, formants = [] } of tones) {
+    const start = context.currentTime + 0.005 + at;
+    const tone = context.createOscillator();
+    const fade = context.createGain();
+    tone.type = wave;
+    tone.frequency.setValueAtTime(from, start);
+    tone.frequency.exponentialRampToValueAtTime(to, start + length * 0.6);
+    fade.gain.setValueAtTime(0, start);
+    fade.gain.linearRampToValueAtTime(loudness, start + 0.008);
+    if (hold) fade.gain.setValueAtTime(loudness, start + length * hold);
+    fade.gain.exponentialRampToValueAtTime(0.0005, start + length);
+    fade.gain.linearRampToValueAtTime(0, start + length + 0.01);
+    fade.connect(output);
+    for (const hz of formants) {
+      const mouth = new BiquadFilterNode(context, { type: 'bandpass', frequency: hz, Q: 6 });
+      const boost = new GainNode(context, { gain: VOICE_BOOST });
+      tone.connect(mouth).connect(boost).connect(fade);
+    }
+    if (!formants.length) tone.connect(fade);
+    tone.start(start);
+    tone.stop(start + length + 0.02);
+  }
+}
+
+function sound(name, id) {
+  if (settings.sound === 'off') return;
+  if (!audio) {
+    try { audio = new AudioContext(); } catch { return; } // 音を出せない環境でも、そのまま遊べる
+    volume = audio.createGain();
+    volume.gain.value = 0.9;
+    volume.connect(audio.destination);
+  }
+  const tones = SOUNDS[name](byId.get(id));
+  if (audio.state === 'running') { playTones(audio, volume, tones); return; }
+  // ブラウザーは、画面を押すまで音を止めている。すぐ鳴らせなかった音は、たまって一度に鳴らないように捨てる
+  const asked = performance.now();
+  audio.resume().then(() => { if (performance.now() - asked < 300) playTones(audio, volume, tones); }, () => {});
+}
+
+function drawSound() {
+  $('sound').setAttribute('aria-pressed', settings.sound === 'on');
+}
+
+// --- 道の座標 ---
+const POINT_STEP = 2;
+const road = $('road');
+const roadLength = road.getTotalLength();
+const roadPoints = [];
+for (let d = 0; d < roadLength + POINT_STEP; d += POINT_STEP) {
+  const p = road.getPointAtLength(Math.min(d, roadLength));
+  roadPoints.push([p.x, p.y]);
+}
+
+// --- 状態 ---
+let game;
+let cast = [];         // 今の 1 回分で使うキャラ
+let keys = [];         // そのボタン。cast と同じ順番
+let walkers = [];      // 列のキャラの要素。game.line と同じ順番
+let shotEl = null;
+let unit = 1;          // レーンの座標 1 つ分の px
+let paused = true;     // 開始画面と一時停止の間は true
+let panelTimer = 0;
+let panelOpenedAt = 0;
+
+function makeWalker(id) {
+  const el = document.createElement('div');
+  el.className = 'walker';
+  el.innerHTML = picture(byId.get(id));
+  walkersBox.append(el);
+  return el;
+}
+
+function place(el, pos, turn) {
+  el.style.visibility = pos < 0 ? 'hidden' : 'visible';
+  if (pos < 0) return;
+  const [x, y] = pointAt(roadPoints, POINT_STEP, pos);
+  el.style.transform = `translate(${(x * unit).toFixed(2)}px, ${(y * unit).toFixed(2)}px) rotate(${turn.toFixed(1)}deg)`;
+}
+
+function draw() {
+  walkers.forEach((el, i) => {
+    const pos = game.head - i * RULES.spacing;
+    place(el, pos, calm.matches ? 0 : Math.sin(pos / 7) * 7);
+  });
+  if (shotEl && game.shot) {
+    const { pos, back } = game.shot;
+    place(shotEl, pos, back && !calm.matches ? (roadLength - pos) * 2 : 0);
+  }
+}
+
+function drawMeter() {
+  const left = game.line.length;
+  meter.firstElementChild.style.width = `${(left / game.total) * 100}%`;
+  meter.classList.toggle('empty', left === 0);
+  meter.setAttribute('aria-valuemax', game.total);
+  meter.setAttribute('aria-valuenow', left);
+}
+
+// 最初の 1 匹だけ、押すボタンを光らせる
+function drawHint() {
+  const target = game.line.length === game.total ? game.line[0] : null;
+  for (const key of pad.querySelectorAll('.key')) key.classList.toggle('hint', key.dataset.id === target);
+}
+
+// --- 演出 ---
+function replay(el, name) {
+  el.classList.remove(name);
+  void el.getBoundingClientRect();
+  el.classList.add(name);
+}
+
+function removeAfter(el, ms) {
+  setTimeout(() => el.remove(), ms);
+}
+
+function burst(pos, c) {
+  const el = document.createElement('div');
+  el.className = 'burst';
+  const bits = Array.from({ length: 8 }, (_, i) => {
+    const a = (i / 8) * Math.PI * 2;
+    const at = `translate(${(Math.cos(a) * 19).toFixed(1)} ${(Math.sin(a) * 19).toFixed(1)})`;
+    return i % 2 ? `<circle transform="${at}" r="2.600" fill="${c.color}"/>` : `<path transform="${at} scale(.5)" d="${STAR}" fill="#FFC23D"/>`;
+  });
+  el.innerHTML = `<svg viewBox="-20 -20 40 40" aria-hidden="true"><g>${bits.join('')}</g></svg>`;
+  place(el, pos, 0);
+  walkersBox.append(el);
+  removeAfter(el, 500);
+}
+
+function onEvent(e) {
+  if (e.type === 'hit') {
+    const pair = [walkers.shift(), shotEl];
+    place(shotEl, e.pos, 0);
+    shotEl = null;
+    sound('hit', e.id);
+    for (const el of pair) { el.classList.add('pop'); removeAfter(el, 280); }
+    burst(e.pos - RULES.spacing / 2, byId.get(e.id));
+    drawMeter();
+    drawHint();
+  } else if (e.type === 'miss') {
+    sound('miss');
+    replay(walkers[0], 'shake');
+    pad.classList.add('wait');
+  } else if (e.type === 'back') {
+    shotEl.remove();
+    shotEl = null;
+    pad.classList.remove('wait');
+  } else if (e.type === 'clear') {
+    panelTimer = setTimeout(openPanel, 700, 'clear');
+  } else if (e.type === 'over') {
+    sound('over');
+    pad.classList.remove('wait');
+    panelTimer = setTimeout(openPanel, 1100, 'over');
+  }
+}
+
+// --- ボタン ---
+function press(id) {
+  if (paused || !panel.hidden || !fire(game, id)) return;
+  sound('fire', id);
+  shotEl = makeWalker(id);
+  replay(pot, 'puff');
+  draw();
+}
+
+function makeKey(c) {
+  const key = document.createElement('button');
+  key.type = 'button';
+  key.className = 'key';
+  key.dataset.id = c.id;
+  key.setAttribute('aria-label', c.name);
+  key.innerHTML = `<svg viewBox="-15 -18.500 30 37" aria-hidden="true">
+    <circle class="halo" cy="1.500" r="16" fill="#FFE48A" stroke="#FFC23D" stroke-width="1.200"/>
+    <circle class="ring" cy="2" r="16" fill="none" stroke="#6B4A33" stroke-width="1.200"/>
+    <circle cy="4.500" r="13.200" fill="${c.base}"/><g class="face">${c.art}</g></svg>`;
+  let downAt = 0;
+  const release = () => setTimeout(() => key.classList.remove('down'), Math.max(0, 120 - (performance.now() - downAt)));
+  key.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    downAt = performance.now();
+    key.classList.add('down');
+    press(c.id);
+  });
+  for (const name of ['pointerup', 'pointercancel', 'pointerleave']) key.addEventListener(name, release);
+  // 指やマウスは pointerdown で受ける。ここはキーボードや読み上げからの操作だけ
+  key.addEventListener('click', (e) => { if (e.detail === 0) press(c.id); });
+  return key;
+}
+
+// --- 画面の大きさ ---
+function layout() {
+  const style = getComputedStyle(app);
+  const width = app.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const height = app.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const side = width > height && height < 560;
+  app.classList.toggle('side', side);
+  if (side) {
+    unit = Math.min((height - 16) / 330, (width * 0.55) / 258);
+  } else {
+    const padMin = Math.max(116, Math.min(height * 0.23, 230));
+    unit = Math.min((Math.min(width, 640) - 16) / 258, (height - 56 - padMin) / 330);
+  }
+  unit = Math.max(0.3, unit);
+  app.style.setProperty('--u', `${unit}px`);
+
+  const size = buttonLayout(cast.length, pad.clientWidth, pad.clientHeight);
+  let i = 0;
+  pad.replaceChildren(...size.rows.map((n) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.append(...keys.slice(i, i += n));
+    return row;
+  }));
+  for (const key of keys) {
+    const svg = key.firstElementChild;
+    svg.style.width = `${size.width}px`;
+    svg.style.height = `${size.height}px`;
+    // 絵のまわりも押せるようにする。離れすぎないように、広い画面では絵の 1.35 倍まで
+    key.style.width = `${Math.min(pad.clientWidth / size.rows[0], size.width * 1.35)}px`;
+  }
+  draw();
+}
+
+// --- 一時停止・クリア・終わり ---
+function openPanel(kind) {
+  if (kind === 'clear') sound('clear');
+  panel.className = kind;
+  // 星は SVG で hidden プロパティがないので、属性で切り替える
+  for (const id of ['title', 'stars']) $(id).toggleAttribute('hidden', kind !== 'clear');
+  $('resume').hidden = kind !== 'pause';
+  $('again').classList.toggle('main', kind !== 'pause');
+  panel.setAttribute('aria-label', kind === 'clear' ? 'やったね！' : kind === 'pause' ? 'とめる' : 'もういっかい');
+  panel.hidden = false;
+  gameBox.inert = true;
+  panelOpenedAt = performance.now();
+  $(kind === 'pause' ? 'resume' : 'again').focus({ preventScroll: true });
+}
+
+function closePanel() {
+  panel.hidden = true;
+  gameBox.inert = false;
+  paused = false;
+}
+
+function pause() {
+  if (paused || game.phase !== 'play') return;
+  paused = true;
+  openPanel('pause');
+}
+
+// ボタンを連打している勢いで、出たばかりのパネルを押してしまわないようにする
+const settled = () => performance.now() - panelOpenedAt > 450;
+
+function newGame() {
+  clearTimeout(panelTimer);
+  cast = CHARACTERS.slice(0, settings.kinds);
+  keys = cast.map(makeKey);
+  $('faces').innerHTML = cast.map((c) => picture(c, FACE_BOX)).join('');
+  walkersBox.replaceChildren();
+  shotEl = null;
+  pad.classList.remove('wait');
+  game = createGame({ ids: cast.map((c) => c.id), length: roadLength, speed: RULES.speeds[settings.speed], shotSpeed: shotSpeedFrom(query.shot), count: settings.count });
+  walkers = game.line.map(makeWalker);
+  layout();
+  drawMeter();
+  drawHint();
+}
+
+// --- 開始画面 ---
+const FACE_BOX = '-19 -19 38 38';
+const SMALL_BOX = '-14.500 -18.500 29 35.500'; // 余白を詰めて、小さくても大きく見せる
+const LABELS = {
+  speed: { name: 'はやさ', show: (v) => ({ slow: 'ゆっくり', normal: 'ふつう', fast: 'はやい' })[v] },
+  kinds: { name: 'いろのかず', say: (v) => `${v}いろ`, show: (v) => CHARACTERS.slice(0, v).map((c) => picture(c, SMALL_BOX)).join('') },
+  count: { name: 'かず', show: (v) => `${v}ぴき` },
+};
+
+function drawCast() {
+  $('cast').innerHTML = CHARACTERS.slice(0, settings.kinds).map((c) => picture(c, FACE_BOX)).join('');
+}
+
+function makeChoice(key) {
+  const { name, show, say } = LABELS[key];
+  const group = document.createElement('div');
+  group.className = 'choice';
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-label', name);
+  group.append(...CHOICES[key].map((value) => {
+    const chip = document.createElement('label');
+    chip.className = 'chip';
+    chip.innerHTML = `<input type="radio" name="${key}" value="${value}"${say ? ` aria-label="${say(value)}"` : ''}><span>${show(value)}</span>`;
+    const input = chip.firstElementChild;
+    input.checked = settings[key] === value;
+    input.addEventListener('change', () => {
+      settings[key] = value;
+      saveSettings();
+      sound('tap');
+      drawCast();
+    });
+    return chip;
+  }));
+  return group;
+}
+
+function goHome() {
+  clearTimeout(panelTimer);
+  panel.hidden = true;
+  paused = true;
+  gameBox.inert = true;
+  home.hidden = false;
+  // 「もどる」を二度押しした勢いで、出たばかりの設定を変えてしまわないようにする
+  home.inert = true;
+  setTimeout(() => { home.inert = false; $('play').focus({ preventScroll: true }); }, 350);
+}
+
+function startGame() {
+  sound('tap');
+  home.hidden = true;
+  closePanel();
+  newGame();
+}
+
+$('pause').addEventListener('click', () => { sound('tap'); pause(); });
+$('resume').addEventListener('click', () => { if (settled()) { sound('tap'); closePanel(); } });
+$('again').addEventListener('click', () => { if (settled()) { sound('tap'); closePanel(); newGame(); } });
+$('back').addEventListener('click', () => { if (settled()) { sound('tap'); goHome(); } });
+$('sound').addEventListener('click', () => {
+  settings.sound = settings.sound === 'on' ? 'off' : 'on';
+  saveSettings();
+  drawSound();
+  sound('tap');
+});
+$('play').addEventListener('click', startGame);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && game.started) pause();
+  // 画面を離れている間は、音の仕組みも休ませる
+  if (audio) (document.hidden ? audio.suspend() : audio.resume()).catch(() => {});
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+$('stars').innerHTML = [[40, 60, 1.700, '#FFC23D'], [300, 84, 2, '#FF9F8A'], [176, 28, 1.300, '#7CC8E6'], [22, 214, 1.300, '#8CCB74'], [318, 226, 1.500, '#FFC23D'], [52, 372, 1.400, '#FF9F8A'], [290, 378, 1.700, '#8CCB74']]
+  .map(([x, y, s, fill]) => `<path transform="translate(${x} ${y}) scale(${s})" d="${STAR}" fill="${fill}"/>`).join('');
+
+$('choices').append(...Object.keys(LABELS).map(makeChoice));
+drawCast();
+drawSound();
+gameBox.inert = true;
+newGame();
+new ResizeObserver(layout).observe(app);
+
+let last = performance.now();
+function frame(now) {
+  // 処理が止まっていたぶんを、一度に進めない
+  const seconds = Math.min(Math.max(0, now - last) / 1000, 0.05);
+  last = now;
+  if (!paused) {
+    for (const e of step(game, seconds)) onEvent(e);
+    draw();
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
