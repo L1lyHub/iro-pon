@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const source = html.match(/<script id="rules">([\s\S]*?)<\/script>/)[1];
-const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout } =
-  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout };`)();
+const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, createEndless, castOf, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout } =
+  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, createEndless, castOf, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout };`)();
 
 const LENGTH = 862;
 const FRAME = 1 / 60;
@@ -30,6 +30,9 @@ const newGame = (more = {}) => createGame({ ids: IDS, length: LENGTH, random: se
 const countingSixty = (more = {}) => createSixty({ ids: IDS, length: LENGTH, random: seeded(1), ...more });
 // 3・2・1 と数え終わって、時間を計り始めたところ
 const newSixty = (more) => { const game = countingSixty(more); while (game.phase === 'ready') step(game, FRAME); return game; };
+
+const FIVE = CHARACTERS.map((c) => c.id);
+const newEndless = (more = {}) => createEndless({ ids: FIVE, length: LENGTH, random: seeded(1), ...more });
 
 // 条件に合う出来事が起きるまで進める
 function runUntil(game, type, limit = 60) {
@@ -452,13 +455,16 @@ test('時間: 始まってから、消し終わるか終わりになるまでを
 test('記録: 「ゆっくり」は、時間も記録も出さない', () => {
   assert.deepEqual(CHOICES.speed.map((speed) => hasRecord({ mode: 'thirty', speed })), [false, true, true]);
   assert.ok(CHOICES.speed.every((speed) => hasRecord({ mode: 'sixty', speed })), '「60びょう」は速さを選ばないので、前に選んだ速さによらず出す');
+  assert.ok(CHOICES.speed.every((speed) => hasRecord({ mode: 'endless', speed })));
 });
 
-test('記録: 遊び方・速さ・色の数の組み合わせごとに分かれる。「60びょう」は速さで分けない', () => {
+test('記録: 遊び方・速さ・色の数の組み合わせごとに分かれる。「60びょう」は速さで分けず、「ちょうせん」は 1 つだけ', () => {
   const keys = (mode) => new Set(CHOICES.speed.flatMap((speed) => CHOICES.kinds.map((kinds) => recordKey({ mode, speed, kinds }))));
   assert.equal(keys('thirty').size, 9);
   assert.equal(keys('sixty').size, 3);
-  assert.equal(new Set([...keys('thirty'), ...keys('sixty')]).size, 12);
+  assert.equal(keys('endless').size, 1);
+  assert.equal(new Set(CHOICES.mode.flatMap((mode) => [...keys(mode)])).size, 13);
+  assert.equal(recordKey({ ...DEFAULTS, mode: 'sixty' }), '60-3');
   assert.equal(recordKey({ ...DEFAULTS, sound: 'off' }), '30-normal-3', '公開したあとに変えると、前の記録が消えたように見える');
 });
 
@@ -641,6 +647,53 @@ test('「60びょう」: 早く押すほど多く消せて、でたらめな連�
   assert.ok(normal > mash * 1.1, `連打 ${mash}、0.7 秒 ${normal}`);
 });
 
+// 見えているキャラだけを、think 秒ごとに押す
+const lookAndPress = (game, think) => play(game, { think, pick: (g) => (g.head - g.shots.length * RULES.spacing > 18 ? right(g) : null) });
+
+test('「ちょうせん」: 列が途切れず、1 匹消すごとに下限の速さが上がり、つぼに着いたら終わる', () => {
+  const game = newEndless();
+  const { speed, gain, top } = RULES.endless;
+  let before = game.slowest;
+  assert.equal(before, speed);
+  let wait = 0.5;
+  while (game.phase === 'play' && game.time < 600) {
+    if ((wait -= FRAME) <= 0 && fire(game, right(game))) wait = 0.5;
+    const { hits } = game;
+    step(game, FRAME);
+    assert.ok(game.line.length >= 30 && !/(.)\1{3}/.test(game.line.map((id) => FIVE.indexOf(id)).join('')));
+    assert.ok(Math.abs(game.slowest - Math.min(top, before + gain * (game.hits - hits))) < 0.001);
+    assert.ok(game.speed <= top + 0.001);
+    before = game.slowest;
+  }
+  assert.equal(game.phase, 'over');
+  assert.equal(scoreOf(game), game.hits);
+  assert.equal(fire(game, right(game)), false);
+});
+
+test('「ちょうせん」: 大人の速さで 1〜2 分で終わりが来て、早く押せる人ほど多く消せる', () => {
+  const runs = [0.35, 0.5, 0.7, 1].map((think) => { const game = newEndless(); lookAndPress(game, think); return game; });
+  for (const game of runs) assert.ok(game.phase === 'over' && game.time > 50 && game.time < 130, `${game.time} 秒`);
+  for (let i = 1; i < runs.length; i++) assert.ok(runs[i - 1].hits > runs[i].hits * 1.1, runs.map((g) => g.hits).join('、'));
+});
+
+test('「ちょうせん」: 弾かれたときも速くなるので、でたらめな連打は、0.7 秒ごとに見て押す人に届かない', () => {
+  const game = newEndless();
+  fire(game, FIVE.find((id) => id !== game.line[0]));
+  runUntil(game, 'miss');
+  assert.ok(Math.abs(game.slowest - RULES.endless.speed - RULES.endless.gain) < 0.001);
+  assert.equal(game.hits, 0);
+  const average = (f) => Array.from({ length: 10 }, (_, i) => f(i)).reduce((a, b) => a + b, 0) / 10;
+  const mash = average((i) => { const random = seeded(i + 50); const g = newEndless({ random: seeded(i) }); play(g, { think: 0.08, pick: () => FIVE[Math.floor(random() * 5)] }); return g.hits; });
+  const look = average((i) => { const g = newEndless({ random: seeded(i) }); lookAndPress(g, 0.7); return g.hits; });
+  assert.ok(look > mash * 1.2, `連打 ${mash}、見て押す ${look}`);
+});
+
+test('「ちょうせん」: 何も押さなければ、待つところで止まったまま。始まりの出方は「30ぴき」の「ふつう」と同じ', () => {
+  const [endless, normal] = [newEndless(), newGame()];
+  for (let s = 0; s < 60; s += FRAME) { step(endless, FRAME); step(normal, FRAME); assert.ok(Math.abs(endless.head - normal.head) < 0.001); }
+  assert.equal(endless.phase, 'play');
+});
+
 test('pointAt: 区切りの間をつなぎ、両端からはみ出さない', () => {
   const points = [[0, 0], [10, 0], [10, 20]];
   assert.deepEqual(pointAt(points, 2, 1), [5, 0]);
@@ -651,21 +704,25 @@ test('pointAt: 区切りの間をつなぎ、両端からはみ出さない', ()
 
 test('buttonLayout: 横 1 列は 4 つまで、はみ出さない', () => {
   const rows = (n) => buttonLayout(n, 390, 150).rows;
-  assert.deepEqual([2, 3, 4, 5, 6, 7, 8, 9].map(rows), [[2], [3], [4], [3, 2], [3, 3], [4, 3], [4, 4], [3, 3, 3]]);
+  assert.deepEqual([2, 3, 4, 5, 6, 7, 8, 9].map(rows), [[2], [3], [4], [2, 3], [3, 3], [3, 4], [4, 4], [3, 3, 3]]);
   for (const n of [2, 3, 4, 5, 8]) {
     for (const [w, h] of [[320, 120], [390, 150], [640, 230], [300, 320]]) {
       const b = buttonLayout(n, w, h);
-      assert.ok(b.width * b.rows[0] <= w && b.height * b.rows.length <= h, `${n} 個、${w}×${h}`);
+      assert.ok(b.width * Math.max(...b.rows) <= w && b.height * b.rows.length <= h, `${n} 個、${w}×${h}`);
       assert.ok(b.height > 0);
     }
   }
 });
 
-test('選べるもの: はじめの設定が選択肢の中にあり、色の数は一覧の数まで', () => {
+test('選べるもの: はじめの設定が選択肢の中にあり、「ちょうせん」だけが、色の数によらず一覧の全部を使う', () => {
   for (const [key, value] of Object.entries(DEFAULTS)) assert.ok(CHOICES[key].includes(value), key);
   assert.deepEqual(Object.keys(CHOICES), Object.keys(DEFAULTS));
   assert.deepEqual(CHOICES.kinds, [2, 3, 4]);
-  assert.equal(CHOICES.kinds.at(-1), CHARACTERS.length);
+  for (const kinds of CHOICES.kinds) {
+    for (const mode of ['thirty', 'sixty']) assert.deepEqual(castOf({ mode, kinds }), CHARACTERS.slice(0, kinds));
+    assert.deepEqual(castOf({ mode: 'endless', kinds }), CHARACTERS);
+  }
+  assert.equal(CHARACTERS.length, 5);
 });
 
 test('mergeSettings: あとのものを優先し、おかしな値は無視する', () => {
