@@ -175,6 +175,11 @@
   @media (prefers-reduced-motion: reduce) {
     .key.hint .halo, #home .faces svg, .clear .faces svg, #pot.puff { animation: none; }
   }
+
+  /* 選んでいるボタンの枠は、キーボードで操作しているときだけ出す。
+     ボタンをプログラムから押すと、ブラウザーは指で触ったときもキーボードだと思って枠を出すので、自分で見分ける */
+  #app:not(.keys) :focus-visible, #app:not(.keys) :focus-visible + span { outline: none; }
+  #app:not(.keys) .ring { opacity: 0; }
 </style>
 </head>
 <body>
@@ -837,6 +842,10 @@ document.addEventListener('visibilitychange', () => {
   if (audio) (document.hidden ? audio.suspend() : audio.resume()).catch(() => {});
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// 最後に使ったのがキーボードか、指やマウスか。選んでいるボタンの枠を出すかどうかに使う
+document.addEventListener('keydown', () => app.classList.add('keys'), true);
+document.addEventListener('pointerdown', () => app.classList.remove('keys'), true);
 
 // --- 指でのズームを止める ---
 // 連続タップと、2 本の指で広げるズームを止める。子どもが偶然ズームすると、戻しにくいため。
