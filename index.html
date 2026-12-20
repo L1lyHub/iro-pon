@@ -8,6 +8,8 @@
 <meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
 <title>いろぽん</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-18 -18 36 36'%3E%3Cpath d='M-3 -12Q-4 -18 0 -16Q4 -19 3 -12Z' fill='%23F5B921'/%3E%3Ccircle r='13' fill='%23FFD84D'/%3E%3Ccircle cx='-5' cy='-2' r='1.7' fill='%234A382B'/%3E%3Ccircle cx='5' cy='-2' r='1.7' fill='%234A382B'/%3E%3Cpath d='M-3.5 2L3.5 2L0 6.5Z' fill='%23F08A24'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   :root {
     --cream: #FFF3DC;
@@ -57,13 +59,15 @@
   #home {
     position: absolute; inset: 0; background: var(--sky); transition: background-color .3s;
     display: grid; justify-items: center; align-content: space-evenly; gap: 10px;
-    padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+    padding: calc(var(--top, 12px) + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   }
   /* 「ちょうせん」を選ぶと、遊ぶ画面と同じ夕焼けの色になる。「あそぶ」と、選んだ枠は、道と同じ紫 */
   #home.endless, #panel.endless { --orange: #B59AE4; --orange-deep: #8767BF; --orange-text: #3B2563; --chip-edge: #E8BDA6; }
   /* 沈んでいく夕日。隠れた設定の行の場所に見える */
   #home.endless::before { content: ''; position: absolute; left: 50%; bottom: 0; width: min(56vmin, 320px); aspect-ratio: 2; transform: translateX(-50%); border-radius: 999px 999px 0 0; background: #FFB877; }
   .cloud { position: absolute; width: clamp(64px, 20vmin, 130px); fill: #fff; opacity: .8; }
+  .cloud.left { left: 34%; top: 1%; }
+  @media (min-width: 700px) and (min-height: 560px) { .cloud.left { left: 12%; } }
   #home-top { position: relative; display: grid; justify-items: center; gap: clamp(6px, 1.5vh, 16px); }
   h1 { font-size: clamp(38px, min(16vw, 10vh), 88px); line-height: 1.15; letter-spacing: .04em; }
   #play {
@@ -92,26 +96,31 @@
   /* 背景は、黄色のひよこが見えなくならない薄さにする */
   .chip input:checked + span { background: #FFF4CF; box-shadow: inset 0 0 0 4px var(--orange-deep); font-weight: 700; }
   .chip input:focus-visible + span { outline: 4px solid var(--brown); outline-offset: 2px; }
+  /* 縦の画面では、題名が左上のボタンに重ならないように下げる。低い横画面では、ボタンのほうを縦に並べる（#log） */
+  @media (orientation: portrait) { #home { --top: 46px; } }
+  @media (orientation: portrait) and (max-height: 520px) { #home { gap: 4px; } #play { --d: 104px; } h1 { font-size: 42px; } }
   @media (orientation: landscape) and (max-height: 559px) {
     #home { grid-template: "top choices" auto "play choices" auto / minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 20px; }
     #home-top { grid-area: top; } #play { grid-area: play; } #choices { grid-area: choices; }
     h1 { font-size: clamp(34px, 13vh, 60px); }
     #play { --d: clamp(104px, 36vh, 180px); }
-    .cloud.right { display: none; }
+    .cloud.left { left: 42%; } .cloud.right { display: none; }
   }
   /* とても低い横画面では、設定が右上のスピーカーに重ならないように、少し下げる */
   @media (orientation: landscape) and (max-height: 300px) { #choices { top: 8px; } }
 
-  /* 音のオン／オフ。開始画面と、一時停止などのパネルが出ているときだけ見せる */
-  #sound {
-    position: absolute; top: calc(4px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right));
-    width: 48px; height: 48px; display: none; place-items: center;
-  }
+  /* 上の隅の丸いボタン。左は、開始画面の「あそびかた」と「きろく」、右は音のオン／オフ */
+  .round { position: absolute; top: calc(4px + env(safe-area-inset-top)); width: 48px; height: 48px; display: grid; place-items: center; }
+  .round span { width: 42px; height: 42px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px var(--road-edge); display: grid; place-items: center; }
+  .round:focus-visible { outline: 4px solid var(--brown); border-radius: 50%; }
+  #help { left: calc(8px + env(safe-area-inset-left)); }
+  #log { left: calc(58px + env(safe-area-inset-left)); }
+  @media (orientation: landscape) and (max-height: 559px) { #log { left: calc(8px + env(safe-area-inset-left)); top: calc(54px + env(safe-area-inset-top)); } }
+  /* 音は、開始画面と、一時停止などのパネルが出ているときだけ見せる */
+  #sound { right: calc(8px + env(safe-area-inset-right)); display: none; }
   #home:not([hidden]) ~ #sound, #panel:not([hidden]) ~ #sound { display: grid; }
-  #sound span { width: 42px; height: 42px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px var(--road-edge); display: grid; place-items: center; }
   #sound[aria-pressed="true"] .mute, #sound[aria-pressed="false"] .waves { display: none; }
   #sound[aria-pressed="false"] span { background: #EFE9DD; }
-  #sound:focus-visible { outline: 4px solid var(--brown); border-radius: 50%; }
 
   /* 残りの数のバーと一時停止 */
   #bar { grid-area: bar; width: 100%; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px; }
@@ -194,6 +203,61 @@
   #pad.dazed .key svg { opacity: .55; }
   @keyframes nudge { 0%, 45%, 100% { transform: none; } 55% { transform: rotate(-6deg); } 66% { transform: translateY(-1px) rotate(6deg); } 77% { transform: rotate(-4deg); } 88% { transform: rotate(2.5deg); } }
   @keyframes halo { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+
+  /* あそびかたと、きろく。開始画面の上に、全体をおおって出す */
+  #sheet {
+    position: absolute; inset: 0; background: var(--cream);
+    display: grid; grid-template: "top" auto "body" minmax(0, 1fr) "close" auto / minmax(0, 1fr); justify-items: center; gap: 12px;
+    padding: calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+  }
+  #sheet:not(.help) .for-help, #sheet:not(.log) .for-log { display: none; }
+  #pages { grid-area: top; width: min(100%, 440px); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; --chip-edge: var(--road-edge); }
+  #log-title { grid-area: top; display: flex; align-items: center; gap: 10px; font-size: 28px; line-height: 42px; }
+  /* ふつうは全部が収まる。収まらない小さな画面でだけ、指で送れる */
+  #sheet-body { grid-area: body; width: min(100%, 560px); padding: 2px; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+  #sheet-body > * { margin: auto 0; }
+  #close { grid-area: close; min-width: 180px; padding: 11px 28px; font-size: 20px; }
+  #kids { display: grid; gap: clamp(12px, 3vh, 30px); }
+  #steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0; list-style: none; text-align: center; font-size: clamp(14px, 4vw, 19px); font-weight: 700; line-height: 1.35; }
+  #steps svg { width: 100%; height: auto; margin-bottom: 6px; border-radius: 16px; background: #fff; overflow: hidden; }
+  #modes { display: grid; gap: clamp(8px, 1.4vh, 14px); font-size: clamp(15px, 4.2vw, 20px); line-height: 1.35; }
+  #modes div { display: grid; grid-template-columns: 6.2em minmax(0, 1fr); align-items: center; gap: 12px; }
+  #steps, #modes { word-break: keep-all; }
+  #modes dt { padding: 7px 0; border-radius: 14px; background: #FFF4CF; box-shadow: inset 0 0 0 2px var(--orange-deep); text-align: center; font-weight: 700; white-space: nowrap; }
+  #modes .dusky { background: #E9DFFA; box-shadow: inset 0 0 0 2px #8767BF; }
+  #modes dd, #adults dd { margin: 0; }
+  #adults { display: grid; gap: clamp(5px, 1.8vh, 18px); font-size: clamp(13px, 3.9vw, 17px); line-height: 1.5; }
+  #adults dt { font-weight: 700; color: var(--orange-deep); }
+  #records { display: grid; gap: 12px; }
+  #records table { width: 100%; table-layout: fixed; border-collapse: collapse; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1.5px var(--road-edge); }
+  #records th, #records td { height: clamp(40px, 8.4vh, 64px); padding: 0; text-align: center; white-space: nowrap; }
+  #records thead th { height: 34px; font-size: clamp(14px, 3.9vw, 18px); }
+  #records thead tr + tr th { height: 26px; font-size: clamp(13px, 3.5vw, 16px); font-weight: 400; vertical-align: top; }
+  #records th:first-child { width: 25%; }
+  #records tbody th, #records tbody td { border-top: 1.5px solid #F3E4C4; }
+  #records th[colspan="2"], #records td:nth-child(2), #records thead tr + tr th:first-child { border-left: 1.5px solid #F3E4C4; }
+  #records th:last-child:not([colspan]), #records td:last-child { border-left: 1.5px solid #F3E4C4; }
+  #records td { font-size: clamp(10px, 2.6vw, 13px); }
+  #records b { margin-right: 1px; font-size: clamp(13px, 4.1vw, 22px); font-variant-numeric: tabular-nums; }
+  #records .none { color: #A58D6C; font-size: 18px; }
+  #records .group { display: flex; justify-content: center; }
+  #records .group svg { width: 26px; flex: 0 1 auto; min-width: 0; height: auto; }
+  #records .dusky { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 8px; border-radius: 18px; background: #E9DFFA; box-shadow: 0 0 0 1.5px #A28CCB; font-size: clamp(14px, 3.9vw, 18px); white-space: nowrap; }
+  #records .dusky .group { flex: none; }
+  #records .dusky .group svg { width: clamp(20px, 6.4vw, 28px); }
+  @media (orientation: landscape) and (max-height: 559px) {
+    #sheet { grid-template: "top close" auto "body body" minmax(0, 1fr) / minmax(0, 1fr) auto; align-items: center; }
+    #sheet-body { width: min(100%, 820px); height: 100%; }
+    #close { min-width: 0; padding: 8px 24px; font-size: 18px; line-height: 26px; }
+    #kids { grid-template-columns: 1fr 1fr; align-items: center; gap: 24px; }
+    #steps, #modes { font-size: 15px; }
+    #adults { display: block; columns: 2; column-gap: 28px; font-size: clamp(12px, 4.2vh, 14px); line-height: 1.4; }
+    #adults div { break-inside: avoid; margin-bottom: 6px; }
+    #records { grid-template-columns: 3fr 1fr; align-items: stretch; }
+    #records td { font-size: 10px; } #records b { font-size: 16px; } #records .dusky .group svg { width: 20px; }
+    #records th, #records td { height: 40px; } #records thead th { height: 28px; } #records thead tr + tr th { height: 22px; }
+    #records .dusky { flex-direction: column; gap: 6px; }
+  }
 
   /* 一時停止・クリア・終わり */
   #panel { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(255 243 220 / .86); }
@@ -283,11 +347,17 @@
   </div>
 
   <div id="home">
-    <svg class="cloud" style="left: 4%; top: 1.5%" viewBox="0 0 54 28" aria-hidden="true"><circle cx="12" cy="17" r="10"/><circle cx="27" cy="13" r="13"/><circle cx="42" cy="18" r="10"/></svg>
+    <svg class="cloud left" viewBox="0 0 54 28" aria-hidden="true"><circle cx="12" cy="17" r="10"/><circle cx="27" cy="13" r="13"/><circle cx="42" cy="18" r="10"/></svg>
     <svg class="cloud right" style="right: 4%; top: 27%" viewBox="0 0 54 28" aria-hidden="true"><circle cx="12" cy="18" r="9"/><circle cx="26" cy="14" r="13"/><circle cx="41" cy="17" r="11"/></svg>
     <div id="home-top"><h1>いろぽん</h1><div id="cast" class="faces" aria-hidden="true"></div></div>
     <button id="play" type="button"><svg viewBox="0 0 40 44" aria-hidden="true"><path d="M6 6 L34 22 L6 38 Z" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/></svg>あそぶ</button>
     <div id="choices"><p id="about" aria-live="polite"></p></div>
+    <button id="help" class="round" type="button" aria-label="あそびかた"><span>
+      <svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="#8A6B4F" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.500 8.200 Q8.800 3.800 13 3.800 Q17.500 3.800 17.500 7.800 Q17.500 10.300 14.800 11.600 Q13 12.500 13 14.600"/><circle cx="13" cy="20" r=".5"/></svg>
+    </span></button>
+    <button id="log" class="round" type="button" aria-label="きろく"><span>
+      <svg width="26" height="24" viewBox="0 0 26 24" aria-hidden="true"><path class="crown" d="M5 19.500 L3 8 L8.700 11.800 L13 4.500 L17.300 11.800 L23 8 L21 19.500 Z" fill="#FFC23D" stroke="#8A6B4F" stroke-width="2.200" stroke-linejoin="round"/></svg>
+    </span></button>
   </div>
 
   <div id="panel" role="dialog" aria-modal="true" hidden>
@@ -304,11 +374,38 @@
     </div>
   </div>
 
-  <button id="sound" type="button" aria-label="おと" aria-pressed="true"><span>
+  <button id="sound" class="round" type="button" aria-label="おと" aria-pressed="true"><span>
     <svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="#8A6B4F" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M3 9 V15 H7 L13 20 V4 L7 9 Z" fill="#8A6B4F"/><path class="waves" d="M17 8.500 Q19.500 12 17 15.500 M20.500 5.500 Q25 12 20.500 18.500"/><path class="mute" d="M17.500 9 L23.500 15 M23.500 9 L17.500 15" stroke="#B93C3B"/>
     </svg>
   </span></button>
+
+  <div id="sheet" role="dialog" aria-modal="true" hidden>
+    <div id="pages" class="for-help" role="radiogroup" aria-label="よむひと">
+      <label class="chip"><input type="radio" name="page" value="kids" checked><span>あそびかた</span></label>
+      <label class="chip"><input type="radio" name="page" value="adults"><span>おうちの方へ</span></label>
+    </div>
+    <h2 id="log-title" class="for-log"><svg width="34" height="32" viewBox="0 0 26 24" aria-hidden="true"><path d="M5 19.500 L3 8 L8.700 11.800 L13 4.500 L17.300 11.800 L23 8 L21 19.500 Z" fill="#FFC23D" stroke="#8A6B4F" stroke-width="2" stroke-linejoin="round"/></svg>きろく</h2>
+    <div id="sheet-body">
+      <div id="kids" class="for-help">
+        <ol id="steps"></ol>
+        <dl id="modes">
+          <div><dt>30ぴき</dt><dd>ぜんぶ けしたら クリア！</dd></div>
+          <div><dt>60びょう</dt><dd>いそいで たくさん けそう！</dd></div>
+          <div><dt class="dusky">ちょうせん</dt><dd>だんだん はやくなるよ！</dd></div>
+        </dl>
+      </div>
+      <dl id="adults" class="for-help">
+        <div><dt>はじめてのお子さんに</dt><dd>「30ぴき」の「ゆっくり」と、かえるとひよこの 2 匹がおすすめです。</dd></div>
+        <div><dt>終わり方</dt><dd>先頭がつぼまで来ると終わりです。「ゆっくり」と「60びょう」では、押し戻されて続きます。違うボタンを押しても、減点はありません。</dd></div>
+        <div><dt>音</dt><dd>iPhone は、消音モードのとき音が鳴りません。</dd></div>
+        <div><dt>記録</dt><dd>記録と設定は、この端末の中だけに保存します。広告も、記録の送信もありません。</dd></div>
+        <div><dt>ホーム画面に追加</dt><dd>アイコンからすぐに開けます。記録は、ブラウザーで遊んだときと別になることがあります。</dd></div>
+      </dl>
+      <div id="records" class="for-log"></div>
+    </div>
+    <button id="close" class="pill" type="button">とじる</button>
+  </div>
 </div>
 
 <script id="rules">
@@ -615,6 +712,12 @@ const hasRecord = ({ mode, speed }) => mode !== 'thirty' || RULES.timed[speed];
 // 比べられるものどうしの組み合わせごとに分ける
 const recordKey = ({ mode, speed, kinds }) => ({ thirty: `${RULES.count}-${speed}-${kinds}`, sixty: `60-${kinds}`, endless: 'endless' })[mode];
 
+// 記録の一覧に出す列。「ちょうせん」は、色の数で分けないので入れない
+const RECORD_COLUMNS = [...CHOICES.speed.filter((speed) => RULES.timed[speed]).map((speed) => ({ mode: 'thirty', speed })), { mode: 'sixty' }];
+
+// 記録の一覧。色の数ごとの行に、RECORD_COLUMNS の順で値を並べる。まだ記録がないところは null
+const recordTable = (records) => CHOICES.kinds.map((kinds) => ({ kinds, scores: RECORD_COLUMNS.map((column) => records[recordKey({ ...column, kinds })] ?? null) }));
+
 // 保存してあったもののうち、使える値だけを残す
 function cleanRecords(saved) {
   return Object.fromEntries(Object.entries(saved ?? {}).filter(([, value]) => Number.isFinite(value) && value > 0));
@@ -795,7 +898,7 @@ function shotSpeedFrom(value) {
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const app = $('app'), gameBox = $('game'), lane = $('lane'), walkersBox = $('walkers'), pad = $('pad'), pot = $('pot'), meter = $('meter'), panel = $('panel'), home = $('home');
+const app = $('app'), gameBox = $('game'), lane = $('lane'), walkersBox = $('walkers'), pad = $('pad'), pot = $('pot'), meter = $('meter'), panel = $('panel'), home = $('home'), sheet = $('sheet');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const byId = new Map(CHARACTERS.map((c) => [c.id, c]));
@@ -1090,12 +1193,14 @@ function onEvent(e) {
   }
 }
 
+// 別のタブで遊んだ記録を見落とさないように、使うたびに、保存してあるものを読み直す
+const readRecords = () => ({ ...records, ...cleanRecords(load(RECORDS)) });
+
 // 今回の値を記録に足して、クリアの画面に出す用意をする
 function keepScore() {
   const score = scoreOf(game);
   if (!hasRecord(settings) || score <= 0) return;
-  // 別のタブで遊んだ記録を消さないように、保存してあるものを読み直してから足す
-  result = addRecord({ ...records, ...cleanRecords(load(RECORDS)) }, recordKey(settings), score, { more: settings.mode !== 'thirty' });
+  result = addRecord(readRecords(), recordKey(settings), score, { more: settings.mode !== 'thirty' });
   records = result.records;
   save(RECORDS, records);
   showResult();
@@ -1296,6 +1401,60 @@ function goHome() {
   setTimeout(() => { home.inert = false; $('play').focus({ preventScroll: true }); }, 350);
 }
 
+// --- あそびかたと、きろく ---
+// あそびかたの絵。まだ字を読まない子にも伝わるように、先頭を見る、同じ子を押す、消える、の順に並べる
+function drawSteps() {
+  const [first, second, third] = CHARACTERS;
+  const at = (c, x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})">${drawCharacter(c)}</g>`;
+  const ring = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#FFE48A" stroke="#FFC23D" stroke-width="2"/>`;
+  const stars = Array.from({ length: 8 }, (_, i) => `<g transform="translate(50 46) rotate(${i * 45}) translate(0 -35)">${i % 2 ? `<circle r="4" fill="${first.color}"/>` : `<path transform="scale(.75)" d="${STAR}" fill="#FFC23D"/>`}</g>`).join('');
+  const steps = [
+    ['いちばん<br>まえを みて', '<path d="M-10 46 H110" stroke="#E3C48F" stroke-width="54"/><path d="M-10 46 H110" stroke="#FFF8E8" stroke-width="46"/>' + at(third, 99, 46, 1.15) + at(second, 66, 46, 1.15) + ring(30, 45, 21) + at(first, 30, 46, 1.25)],
+    ['おなじ こを<br>おすと', '<path d="M50 4 V14 M43 10 L50 17 L57 10" fill="none" stroke="#8A6B4F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' + ring(50, 55, 30) + `<circle cx="50" cy="61" r="24" fill="${first.base}"/>` + at(first, 50, 54, 1.8)],
+    ['ぽん！と<br>きえるよ', stars + at(first, 50, 48, 1.6)],
+  ];
+  $('steps').innerHTML = steps.map(([words, art]) => `<li><svg viewBox="0 0 100 92" aria-hidden="true">${art}</svg>${words}</li>`).join('');
+}
+
+// 一番よい記録の一覧。「ゆっくり」は記録を残さないので、出さない
+function drawRecords() {
+  const saved = readRecords();
+  const value = (mode, score) => (score === null ? '<span class="none" aria-label="まだ">−</span>' : (([number, unit]) => `<b>${number}</b>${unit}`)(scoreText(mode, score)));
+  const group = (list, name) => `<span class="group" role="img" aria-label="${name}">${list.map((c) => picture(c, SMALL_BOX)).join('')}</span>`;
+  const { thirty, sixty, endless } = Object.fromEntries(CHOICES.mode.map((mode) => [mode, LABELS.mode.show(mode)]));
+  const timed = RECORD_COLUMNS.filter(({ mode }) => mode === 'thirty');
+  $('records').innerHTML = `<table><thead><tr><th rowspan="2"></th><th colspan="${timed.length}">${thirty}</th><th rowspan="2">${sixty}</th></tr><tr>${timed.map(({ speed }) => `<th>${LABELS.speed.show(speed)}</th>`).join('')}</tr></thead><tbody>${
+    recordTable(saved).map(({ kinds, scores }) => `<tr><th>${group(CHARACTERS.slice(0, kinds), LABELS.kinds.say(kinds))}</th>${scores.map((score, i) => `<td>${value(RECORD_COLUMNS[i].mode, score)}</td>`).join('')}</tr>`).join('')
+  }</tbody></table><div class="dusky"><strong>${endless}</strong>${group(CHARACTERS, `${CHARACTERS.length}いろ`)}<span>${value('endless', saved[recordKey({ mode: 'endless' })] ?? null)}</span></div>`;
+}
+
+function showPage() {
+  const page = sheet.querySelector('input[name="page"]:checked').value;
+  for (const id of ['kids', 'adults']) $(id).hidden = id !== page;
+  $('sheet-body').scrollTop = 0;
+}
+
+function openSheet(kind) {
+  sound('tap');
+  if (kind === 'log') drawRecords();
+  sheet.querySelector('input[value="kids"]').checked = true;
+  showPage();
+  sheet.className = kind;
+  sheet.setAttribute('aria-label', $(kind).getAttribute('aria-label'));
+  sheet.hidden = false;
+  home.inert = $('sound').inert = true;
+  $('close').focus({ preventScroll: true });
+}
+
+function closeSheet() {
+  if (sheet.hidden) return;
+  sound('tap');
+  sheet.hidden = true;
+  $('sound').inert = false;
+  // 「とじる」を二度押しした勢いで、下にある設定を変えてしまわないようにする
+  setTimeout(() => { home.inert = false; $(sheet.className).focus({ preventScroll: true }); }, 350);
+}
+
 function startGame() {
   sound('tap');
   home.hidden = true;
@@ -1314,6 +1473,10 @@ $('sound').addEventListener('click', () => {
   sound('tap');
 });
 $('play').addEventListener('click', startGame);
+for (const kind of ['help', 'log']) $(kind).addEventListener('click', () => openSheet(kind));
+$('close').addEventListener('click', closeSheet);
+$('pages').addEventListener('change', () => { sound('tap'); showPage(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   pause(); // 戻ったとき、必ずボタンを押して続ける。iPhone では、押したときにしか音を始められない
@@ -1333,11 +1496,13 @@ document.addEventListener('pointerdown', () => app.classList.remove('keys'), tru
 const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
 let tapped = null; // 今の指が触り始めたボタン
 const letGo = () => tapped?.classList.remove('down');
+// 小さな画面で、説明や記録が収まらないときだけ、1 本の指で送れるようにする。離したときは止めるので、ここでもズームはしない
+const scrolls = (e) => e.touches.length === 1 && $('sheet-body').contains(e.target) && $('sheet-body').scrollHeight > $('sheet-body').clientHeight;
 document.addEventListener('touchstart', (e) => {
   letGo();
   tapped = pad.contains(e.target) ? null : e.target.closest('button, label');
   tapped?.classList.add('down'); // 止めると :active が付かないので、押した見た目もここで付ける
-  if (e.cancelable && !zoomed()) e.preventDefault();
+  if (e.cancelable && !zoomed() && !scrolls(e)) e.preventDefault();
 }, { passive: false });
 document.addEventListener('touchcancel', letGo);
 document.addEventListener('touchend', (e) => {
@@ -1356,6 +1521,7 @@ $('stars').innerHTML = [[-128, 12, 1.700, '#FFC23D'], [129, 9, 1.800, '#FF9F8A']
 $('choices').append(...Object.keys(LABELS).map(makeChoice));
 drawHome();
 drawSound();
+drawSteps();
 gameBox.inert = true;
 newGame();
 new ResizeObserver(layout).observe(app);

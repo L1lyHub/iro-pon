@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const source = html.match(/<script id="rules">([\s\S]*?)<\/script>/)[1];
-const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, createEndless, castOf, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout, pickButton } =
-  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, createEndless, castOf, timeUp, scoreOf, scoreText, hasRecord, recordKey, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout, pickButton };`)();
+const { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, createEndless, castOf, timeUp, scoreOf, scoreText, hasRecord, recordKey, RECORD_COLUMNS, recordTable, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout, pickButton } =
+  new Function(`${source}; return { CHARACTERS, RULES, CHOICES, DEFAULTS, SOUNDS, drawCharacter, pitch, makeSong, mergeSettings, shotSpeedFrom, makeLine, createGame, createSixty, createEndless, castOf, timeUp, scoreOf, scoreText, hasRecord, recordKey, RECORD_COLUMNS, recordTable, cleanRecords, addRecord, flowSpeed, fire, step, pointAt, buttonLayout, pickButton };`)();
 
 const LENGTH = 862;
 const FRAME = 1 / 60;
@@ -485,6 +485,22 @@ test('記録: 「60びょう」は、消した数が増えたときだけ新し�
   assert.deepEqual(first, { score: 40, isNew: true, best: 40, records: { other: 9, a: 40 } });
   for (const hits of [40, 39, 1]) assert.deepEqual(addRecord(first.records, 'a', hits, more), { score: hits, isNew: false, best: 40, records: first.records });
   assert.deepEqual(addRecord(first.records, 'a', 41, more).records, { other: 9, a: 41 });
+});
+
+test('記録の一覧: 記録を残す組み合わせが、1 つずつ、もれなく出る。まだないところは null', () => {
+  // どの組み合わせにも違う値を入れて、一覧に全部出てくるかを見る
+  const records = {};
+  for (const mode of CHOICES.mode) for (const speed of CHOICES.speed) for (const kinds of CHOICES.kinds) {
+    if (hasRecord({ mode, speed })) records[recordKey({ mode, speed, kinds })] ??= Object.keys(records).length + 1;
+  }
+  const { endless, ...others } = records;
+  const shown = recordTable(records).flatMap((row) => row.scores);
+  assert.ok(endless);
+  assert.deepEqual([...shown].sort((a, b) => a - b), Object.values(others).sort((a, b) => a - b));
+  assert.deepEqual(recordTable(records).map((row) => row.kinds), CHOICES.kinds);
+  assert.deepEqual(RECORD_COLUMNS, [{ mode: 'thirty', speed: 'normal' }, { mode: 'thirty', speed: 'fast' }, { mode: 'sixty' }]);
+  const key = recordKey({ mode: 'thirty', speed: 'fast', kinds: 3 });
+  assert.deepEqual(recordTable({ [key]: 24.1 }), [{ kinds: 2, scores: [null, null, null] }, { kinds: 3, scores: [null, 24.1, null] }, { kinds: 4, scores: [null, null, null] }]);
 });
 
 test('記録: 数え方の言葉が、数に合う', () => {
