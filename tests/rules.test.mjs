@@ -688,10 +688,29 @@ test('「ちょうせん」: 弾かれたときも速くなるので、でたら
   assert.ok(look > mash * 1.2, `連打 ${mash}、見て押す ${look}`);
 });
 
-test('「ちょうせん」: 何も押さなければ、待つところで止まったまま。始まりの出方は「30ぴき」の「ふつう」と同じ', () => {
-  const [endless, normal] = [newEndless(), newGame()];
-  for (let s = 0; s < 60; s += FRAME) { step(endless, FRAME); step(normal, FRAME); assert.ok(Math.abs(endless.head - normal.head) < 0.001); }
-  assert.equal(endless.phase, 'play');
+test('「ちょうせん」: 何も押さなければ、待つところで止まったまま', () => {
+  const game = newEndless();
+  for (let s = 0; s < 60; s += FRAME) step(game, FRAME);
+  assert.equal(game.phase, 'play');
+  assert.ok(Math.abs(game.head - LENGTH * RULES.wait) < 1);
+});
+
+test('「ちょうせん」: 始まりに走って出てこず、ゆっくりから、だんだん速くなる。1 匹目は 1 秒ほどで押せる', () => {
+  const still = newEndless();
+  for (let s = 0; s < 10; s += FRAME) { step(still, FRAME); assert.ok(flowSpeed(still) < RULES.endless.speed * 1.5); }
+  for (const think of [0.35, 0.5, 0.7, 1]) {
+    const game = newEndless();
+    const speeds = [];
+    let wait = 0;
+    let first = 0;
+    for (let s = 0; s < 10; s += FRAME) {
+      if ((wait -= FRAME) <= 0 && game.head - game.shots.length * RULES.spacing > 18 && fire(game, right(game))) { wait = think; first ||= s; }
+      step(game, FRAME);
+      if (speeds.length < s / 2.5) speeds.push(flowSpeed(game));
+    }
+    assert.ok(first < 1, `1 匹目まで ${first.toFixed(1)} 秒`);
+    assert.ok(speeds[0] < 30 && speeds[1] < 32 && speeds.at(-1) > speeds[1] * 1.2, `${think} 秒: ${speeds.map(Math.round).join('、')}`);
+  }
 });
 
 test('pointAt: 区切りの間をつなぎ、両端からはみ出さない', () => {

@@ -395,7 +395,7 @@ const RULES = {
   spacing: 29,        // 列の間隔
   maxRun: 3,          // 同じ色が続く数の上限
   enterCount: 6,      // 始まりに、この数が出てくるまでは速く流し、出きったら難しさの速さに戻す
-  enter: 90,          // その間だけ足す速さ
+  enter: 90,          // その間だけ足す速さ（「ちょうせん」は足さない）
   pull: 0.05,         // 早く消して、見えている数がそれより減ったとき、列を出てこさせる強さ。大きくすると、消した瞬間に加速して見える
   wait: 0.75,         // 最初の 1 回を押すまでは、ここより先へ進まない。道の長さに対する割合
   goal: 32,           // 道の終わりのこれだけ手前で、つぼに着いたことにする
@@ -426,7 +426,8 @@ const RULES = {
   // 「ちょうせん」の決まり。先頭がつぼに着くまで続く。1 匹当たるごとに、流れる速さの下限が gain ずつ上がる。
   // 弾かれたときも上げる。上げないと、でたらめな連打が、色を見て 0.7 秒ごとに押す人と同じくらい続く
   // 早く消す人が、次が出てくるのを待たずに済むように、「60びょう」と同じく、消す速さにも合わせる
-  endless: { speed: 20, gain: 0.4, top: 100, maxShots: 8, ahead: 32 },
+  // だんだん速くなる遊びなので、始まりも走らせず（enter）、ゆっくり出てくるところから始める
+  endless: { speed: 20, enter: 0, gain: 0.4, top: 100, maxShots: 8, ahead: 32 },
   // 消す速さに合わせて流れを変えるとき（「60びょう」と「ちょうせん」）
   pace: {
     memory: 2.5,      // 最近のおよそ何秒で、消す速さを測るか
@@ -567,8 +568,8 @@ function makeLine(ids, count, random = Math.random, maxRun = RULES.maxRun, line 
 }
 
 // level は、開始画面で選ぶ速さ（slow・normal・fast）
-function createGame({ ids, length, level = 'normal', speed = RULES.speeds[level], maxShots = RULES.maxShots[level], pushBack = RULES.pushBack[level], pull = RULES.pull, top = 0, gain = 0, refill = false, limit = 0, back = 0, ready = 0, shotSpeed = RULES.shotSpeed, count = RULES.count, random }) {
-  return { ids, random, line: makeLine(ids, count, random), hits: 0, head: 0, shots: [], daze: 0, push: 0, time: 0, phase: ready ? 'ready' : 'play', ready, count: ready + 1, started: false, guide: true, total: count, speed, slowest: speed, top, gain, refill, tempo: 0, maxShots, pushBack, pull, limit, back, shotSpeed, length };
+function createGame({ ids, length, level = 'normal', speed = RULES.speeds[level], maxShots = RULES.maxShots[level], pushBack = RULES.pushBack[level], pull = RULES.pull, enter = RULES.enter, top = 0, gain = 0, refill = false, limit = 0, back = 0, ready = 0, shotSpeed = RULES.shotSpeed, count = RULES.count, random }) {
+  return { ids, random, line: makeLine(ids, count, random), hits: 0, head: 0, shots: [], daze: 0, push: 0, time: 0, phase: ready ? 'ready' : 'play', ready, count: ready + 1, started: false, guide: true, total: count, speed, slowest: speed, top, gain, refill, tempo: 0, maxShots, pushBack, pull, enter, limit, back, shotSpeed, length };
 }
 
 // 列が途切れない遊び方の 1 回分。消した分だけ、列の後ろに足していく
@@ -626,14 +627,14 @@ function addRecord(records, key, score, { more = false } = {}) {
   return { score, isNew, best: isNew ? score : old, records: isNew ? { ...records, [key]: score } : records };
 }
 
-// 列の流れる速さ。始まりの数匹が出てくる間だけ速く、そのあとは難しさの速さ。違う色がぶつかると一瞬遅くなる。
+// 列の流れる速さ。始まりの数匹が出てくる間だけ速く（「ちょうせん」は除く）、そのあとは難しさの速さ。違う色がぶつかると一瞬遅くなる。
 // 最初の 1 回（押し戻されたあとは、次の 1 回）を押すまでは、途中で止まって待つ
 function flowSpeed(game) {
   const settled = (RULES.enterCount + 0.5) * RULES.spacing; // 始まりの数匹が、入り口から出きるところ
   // 始まってから列が進んだ道のり。消しても変わらないので、消した瞬間に速さが変わらない
   const walked = game.head + game.hits * RULES.spacing;
   const entering = Math.max(0, Math.min(1, (settled - walked) / (RULES.spacing * 1.5)));
-  const usual = game.speed + entering * RULES.enter + Math.max(0, settled - game.head) * game.pull;
+  const usual = game.speed + entering * game.enter + Math.max(0, settled - game.head) * game.pull;
   // 違う色がぶつかったら、少し遅くなり、次を飛ばせるようになるまでに戻る
   const flow = usual * (1 - (1 - RULES.bump) * Math.min(1, game.daze / RULES.bumpBack));
   return game.started ? flow : Math.max(0, Math.min(flow, game.length * RULES.wait - game.head));
