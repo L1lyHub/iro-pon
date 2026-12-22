@@ -360,6 +360,30 @@ test('「ゆっくり」は、つぼまで来ても終わらず、始まりに�
   assert.equal(game.guide, false);
 });
 
+test('違う色で弾かれたら、どの遊び方でも、次の 1 匹を消せるまで、正しいものを教える', () => {
+  const common = { ids: CHARACTERS.map((c) => c.id), length: 862 };
+  const games = [...CHOICES.speed.map((level) => createGame({ ...common, level })), createSixty(common), createEndless(common)];
+  for (const game of games) {
+    const run = (type) => { for (let i = 0; i < 1200; i++) if (step(game, 1 / 60).some((e) => e.type === type)) return; assert.fail(type + ' が来ない'); };
+    const ready = () => { for (let i = 0; i < 1200 && (game.phase === 'ready' || game.daze > 0 || game.head < RULES.spacing); i++) step(game, 1 / 60); };
+    const wrong = () => game.ids.find((id) => id !== game.line[0]);
+    ready();
+    assert.ok(fire(game, game.line[0]));
+    run('hit');
+    assert.equal(game.guide, false, '消せたあとは教えない');
+    for (let i = 0; i < 2; i++) {
+      ready();
+      assert.ok(fire(game, wrong()));
+      run('miss');
+      assert.equal(game.guide, true, `${i + 1} 回目に弾かれたとき`);
+    }
+    ready();
+    assert.ok(fire(game, game.line[0]));
+    run('hit');
+    assert.equal(game.guide, false, '消せたら、教えるのをやめる');
+  }
+});
+
 test('「ゆっくり」は、違う色ばかり押しても、終わりにならない。ほかの速さは終わる', () => {
   assert.deepEqual(RULES.pushBack, { slow: true, normal: false, fast: false });
   const game = newGame({ level: 'slow' });
@@ -856,4 +880,50 @@ test('どの設定の組み合わせでも、1 秒に 1 匹押せばクリアで
     const game = newGame({ ids: CHARACTERS.slice(0, kinds).map((c) => c.id), speed: RULES.speeds[speed] });
     assert.equal(play(game, { think: 1, pick: right }).phase, 'clear', `${speed}・${kinds} 色`);
   }
+});
+
+// ここから、ユーザーと決めた手触りの数を守るテスト。RULES の数を使わずに、遊んだときの動きで確かめる
+test('手触り: 違う色で弾かれても、0.4 秒待てば、どの遊び方でも次を飛ばせる', () => {
+  for (const game of [...CHOICES.speed.map((level) => newGame({ level })), newSixty(), newEndless()]) {
+    game.head = Math.max(game.head, 200);
+    fire(game, game.ids.find((id) => id !== game.line[0]));
+    runUntil(game, 'miss');
+    let t = 0;
+    for (; t < 3 && !fire(game, game.line[0]); t += FRAME) step(game, FRAME);
+    assert.ok(t > 0.2 && t < 0.4, `${t.toFixed(2)} 秒`);
+  }
+});
+
+// pick がいつも正しい色を押すとき、interval 秒ごとで、つぼに着かずに全部消せるか
+const reaches = (level, interval) => {
+  const game = newGame({ level });
+  let wait = interval;
+  for (let t = 0; t < 300; t += FRAME) {
+    if ((wait -= FRAME) <= 0 && fire(game, right(game))) wait = interval;
+    for (const e of step(game, FRAME)) if (['push', 'over', 'clear'].includes(e.type)) return e.type === 'clear';
+  }
+  return false;
+};
+
+test('手触り: 正しい色を、「ゆっくり」は 4 秒、「ふつう」は 2.4 秒、「はやい」は 1.6 秒ごとに押せば間に合う', () => {
+  for (const [level, interval, late] of [['slow', 4, 4.7], ['normal', 2.4, 2.8], ['fast', 1.6, 1.9]]) {
+    assert.ok(reaches(level, interval), `${level}: ${interval} 秒ごとで間に合わない（速すぎる）`);
+    assert.ok(!reaches(level, late), `${level}: ${late} 秒ごとでも間に合う（遅すぎる）`);
+  }
+});
+
+test('手触り: 「ちょうせん」は、0.35 秒ごとに押せる人でも、1 秒に 100 の速さで頭打ちになる', () => {
+  const game = newEndless();
+  let fastest = 0;
+  play(game, { think: 0.35, pick: (g) => { fastest = Math.max(fastest, g.speed); return g.head - g.shots.length * RULES.spacing > 18 ? right(g) : null; } });
+  assert.equal(game.phase, 'over');
+  assert.ok(fastest > 97 && fastest < 101, `一番速いとき ${fastest.toFixed(1)}`);
+});
+
+test('手触り: 「ちょうせん」は、見えているキャラを続けて 8 匹押しても、全部飛ぶ', () => {
+  const game = newEndless();
+  game.head = 400;
+  for (let i = 0; i < 8; i++) assert.ok(fire(game, right(game)), `${i + 1} 匹目`);
+  runUntil(game, 'hit');
+  assert.ok(game.line.length >= 30);
 });
